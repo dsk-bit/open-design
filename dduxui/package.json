@@ -1,0 +1,35 @@
+{
+  "name": "dduxui",
+  "private": true,
+  "version": "1.0.0",
+  "description": "DDUXUI: ศูนย์มาตรฐาน UX/UI เลือก template และธีม จำลอง ส่งออก และทำงานกับทีม AI",
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "start": "npm run build && node server/index.ts",
+    "serve": "node server/index.ts",
+    "dev:api": "node --watch server/index.ts",
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "vue-tsc --noEmit",
+    "test": "node --test test/*.test.ts",
+    "thumbs": "node scripts/render-thumbs.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.25.0",
+    "@fontsource/chakra-petch": "5.3.1",
+    "@fontsource/ibm-plex-sans-thai": "^5.2.0",
+    "dompurify": "^3.2.0",
+    "marked": "^16.0.0",
+    "vue": "3.5.44",
+    "vue-router": "4.6.4"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@vitejs/plugin-vue": "5.2.4",
+    "playwright-core": "1.66.1",
+    "typescript": "~5.9.0",
+    "vite": "6.4.6",
+    "vue-tsc": "^3.0.0"
+  }
+}

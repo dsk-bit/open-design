@@ -1,0 +1,29 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { active, api, copy, newStandard, oops, patchStandard, say, templateOf, themeOf } from '../store';
+import { fromStandard, setTheme } from '../sim';
+import { hexOf, themeCss, TOKEN_GROUPS } from '../../shared/tokens.ts';
+import Contrast from '../ui/Contrast.vue'; import Frame from '../ui/Frame.vue'; import Icon from '../ui/Icon.vue'; import Md from '../ui/Md.vue';
+const route = useRoute(), router = useRouter(), id = computed(() => String(route.params.id)), t = computed(() => themeOf(id.value)), guide = ref(''), look = ref('dashboard'), tpl = computed(() => templateOf(look.value)!), css = computed(() => (t.value ? themeCss(t.value.tokens, tpl.value.map) : ''));
+const LOOKS = [['dashboard', 'แดชบอร์ด'], ['saas-landing', 'Landing'], ['pricing-page', 'หน้าราคา'], ['mobile-app', 'แอปมือถือ']];
+const colors = computed(() => TOKEN_GROUPS[0].tokens.filter((k) => t.value?.tokens[k]).map((k) => ({ k, v: t.value!.tokens[k], hex: hexOf(t.value!.tokens[k], t.value!.tokens) })));
+watch(id, async (v) => { guide.value = ''; try { const r = await api(`/themes/${v}`); if (v === id.value) guide.value = r.guide; } catch { /* shown without the guide */ } }, { immediate: true });
+async function use() { const old = { theme: active.value.theme, overrides: active.value.overrides }, n = Object.keys(old.overrides).length; if (n && !confirm(`${active.value.name} มีค่าที่ปรับไว้ ${n} ค่า เปลี่ยนธีมแล้วค่าเหล่านี้จะถูกล้าง`)) return; try { await patchStandard({ theme: id.value, overrides: {} }); fromStandard(true); say(`${active.value.name} ใช้ธีม ${t.value!.name} แล้ว`, false, { label: 'ย้อนกลับ', run: () => { void patchStandard(old).then(() => fromStandard(true)).catch(oops); } }); } catch (e) { oops(e); } }
+async function fresh() { try { const x = await newStandard({ name: `มาตรฐาน ${t.value!.name}`, theme: id.value, templates: active.value.templates, rules: active.value.rules }); fromStandard(true); say(`สร้าง ${x.name} และเลือกใช้แล้ว`); void router.push('/standard'); } catch (e) { oops(e); } }
+function open() { fromStandard(); setTheme(id.value); void router.push('/simulate'); }
+</script>
+<template>
+  <div v-if="t" class="page"><RouterLink class="up" to="/themes"><Icon name="back" />ธีมทั้งหมด</RouterLink>
+    <div class="head"><div><h1>{{ t.name }}</h1><p>{{ t.desc || t.group }}</p></div><div class="row"><button class="btn go" :disabled="active.theme === t.id" @click="use"><Icon name="check" />{{ active.theme === t.id ? 'ชุดมาตรฐานใช้ธีมนี้อยู่' : `ใช้กับ ${active.name}` }}</button><button class="btn" @click="open"><Icon name="sim" />จำลอง</button><button class="btn quiet" @click="fresh"><Icon name="plus" />สร้างชุดใหม่</button></div></div>
+    <div class="cols"><div><div class="seg"><button v-for="[k, l] in LOOKS" :key="k" :aria-pressed="look === k" @click="look = k">{{ l }}</button></div><div class="fr"><Frame :t="tpl" :css="css" :w="look === 'mobile-app' ? 480 : 1360" :h="look === 'mobile-app' ? 900 : 820" :max-h="look === 'mobile-app' ? 640 : undefined" /></div></div>
+      <div class="rt"><section><h2>สี</h2><ul class="cl"><li v-for="c in colors" :key="c.k"><button :title="`คัดลอก ${c.v}`" @click="copy(c.hex || c.v, `คัดลอก ${c.k} แล้ว`)"><i :style="{ background: c.v.startsWith('var') || c.v.includes('var(') ? c.hex || 'none' : c.v }" /><span>{{ c.k }}</span><code class="mono dim">{{ c.hex }}</code></button></li></ul></section>
+        <section><h2>อ่านออกแค่ไหน</h2><Contrast :tokens="t.tokens" /></section></div></div>
+    <section class="panel ty"><h2>ตัวอักษร</h2><div v-for="k in ['text-4xl', 'text-2xl', 'text-lg', 'text-base', 'text-sm'].filter((x) => t!.tokens[x])" :key="k"><span class="mono dim">{{ k }} {{ t.tokens[k] }}</span><p :style="{ fontFamily: `${k === 'text-4xl' || k === 'text-2xl' ? t.tokens['font-display'] : t.tokens['font-body']}, 'IBM Plex Sans Thai'`, fontSize: `min(${t.tokens[k]}, 9vw)` }">สวัสดีโลกอนาคต Hello 2049</p></div><p class="dim small">ฟอนต์จะแสดงตามที่มีในเครื่องนี้ ภาษาไทยใช้ IBM Plex Sans Thai เมื่อฟอนต์ของธีมไม่มีตัวไทย</p></section>
+    <details v-if="guide" class="panel guide"><summary>คู่มือดีไซน์ฉบับเต็ม<span class="dim small">ภาษาอังกฤษ</span></summary><Md :text="guide" /></details></div>
+  <div v-else class="empty"><h2>ไม่พบธีมนี้</h2><RouterLink class="btn go" to="/themes">ดูธีมทั้งหมด</RouterLink></div>
+</template>
+<style scoped>
+.up { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--dim); text-decoration: none; margin: -12px 0 8px -4px; } .cols { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 32px; align-items: start; } .fr { margin-top: 14px; } .rt { display: grid; gap: 30px; } h2 { margin-bottom: 12px; } .cl { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; } .cl button { display: grid; grid-template-columns: 30px 1fr; column-gap: 10px; width: 100%; min-height: 48px; align-items: center; line-height: 1.3; border-radius: 8px; padding: 4px; font-size: .875rem; } .cl button:hover { background: var(--hull); } .cl i { grid-row: span 2; width: 30px; height: 30px; border-radius: 7px; border: 1px solid var(--line-2); } .cl code { font-size: .75rem; } .ty { margin-top: 36px; padding: 22px 24px; overflow: hidden; } .ty div { padding: 12px 0; border-bottom: 1px solid var(--line); } .ty div p { line-height: 1.4; white-space: nowrap; } .ty > p { margin-top: 14px; } .guide { margin-top: 20px; } summary { padding: 16px 20px; cursor: pointer; font: 600 1.0625rem var(--display); } summary span { margin-left: 10px; font-family: var(--body); font-weight: 400; } .guide .md { padding: 0 20px 24px; max-width: 80ch; }
+@media (max-width: 1000px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+</style>

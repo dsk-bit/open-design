@@ -1,0 +1,9 @@
+node_modules/
+dist/
+*.log
+
+# Personal data: chats, standards, drafts, exports
+data/
+.env
+.env.local
+.env.*.local

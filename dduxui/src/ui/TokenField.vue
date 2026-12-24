@@ -1,0 +1,24 @@
+<script setup lang="ts">
+/* One token: a colour well, a slider or a list, whichever fits its value. */
+import { computed } from 'vue';
+import { hexOf, type Tokens } from '../../shared/tokens.ts';
+import Icon from './Icon.vue';
+const p = defineProps<{ k: string; tokens: Tokens; base?: string; color?: boolean }>(), emit = defineEmits<{ set: [string | null] }>();
+const v = computed(() => p.tokens[p.k] ?? ''), hex = computed(() => (p.color ? hexOf(v.value, p.tokens) : null)), changed = computed(() => p.base !== undefined && v.value !== p.base);
+const num = computed(() => { const m = v.value.match(/^(-?[\d.]+)(px|rem|em|ms|s|)$/); return m ? { n: Number(m[1]), u: m[2] } : null; });
+const range = computed(() => { const u = num.value?.u, rem = u === 'rem' || u === 'em', f = rem ? 1 / 16 : u === 's' ? 1 / 1000 : 1, k = p.k; const [a, b, st] = k.startsWith('text-') ? [9, 120, 1] : k.startsWith('leading') ? [.9, 2.2, .05] : k.startsWith('tracking') ? (u === 'em' ? [-1.6, 3.2, .16] : [-4, 8, .1]) : k.startsWith('radius') ? [0, 48, 1] : k.startsWith('motion') ? [0, 800, 10] : k === 'container-max' ? [560, 1920, 20] : k.startsWith('section') ? [0, 220, 4] : k.startsWith('container') ? [0, 120, 2] : [0, 128, 1]; const q = k.startsWith('leading') ? 1 : f; return { min: a * q, max: Math.max(b * q, num.value?.n || 0), step: st * q }; });
+const FONTS = ["'IBM Plex Sans Thai', sans-serif", "'Noto Sans Thai', sans-serif", "'Sarabun', sans-serif", "'Prompt', sans-serif", "'Kanit', sans-serif", "'Chakra Petch', sans-serif", 'system-ui, sans-serif', 'Georgia, serif'], EASE: [string, string][] = [['cubic-bezier(0.23, 1, 0.32, 1)', 'ออกตัวไว หยุดนุ่ม'], ['cubic-bezier(0.2, 0, 0, 1)', 'กระชับ'], ['cubic-bezier(0.4, 0, 0.2, 1)', 'มาตรฐาน'], ['cubic-bezier(0.34, 1.56, 0.64, 1)', 'เด้งเล็กน้อย'], ['linear', 'คงที่']];
+const slide = (e: Event) => emit('set', `${Number(Number((e.target as HTMLInputElement).value).toFixed(4))}${num.value!.u}`);
+function typed(e: Event) { const el = e.target as HTMLInputElement, x = el.value.trim(); if (!x || /[;{}<>\\]|url\(|\/\*/i.test(x) || !CSS.supports(p.color ? 'color' : 'width', p.color ? x : '1px')) { el.value = v.value; return; } emit('set', x); }
+</script>
+<template>
+  <div class="tf" :class="{ changed }"><span class="k mono">{{ k }}</span>
+    <template v-if="color"><input type="color" :value="(hex || '#000000').slice(0, 7)" :aria-label="`สี ${k}`" @input="emit('set', ($event.target as HTMLInputElement).value)" /><input class="t mono" :value="v" :aria-label="`ค่า ${k}`" spellcheck="false" @change="typed" /></template>
+    <template v-else-if="num"><input type="range" :min="range.min" :max="range.max" :step="range.step" :value="num.n" :aria-label="k" @input="slide" /><input class="t s mono" :value="v" :aria-label="`ค่า ${k}`" spellcheck="false" @change="typed" /></template>
+    <select v-else-if="k.startsWith('font-') || k.startsWith('ease')" class="t w" :value="v" :aria-label="k" @change="emit('set', ($event.target as HTMLSelectElement).value)"><option :value="base || v">{{ k.startsWith('font-') ? `ของธีม: ${(base || v).split(',')[0].replace(/["']/g, '')}` : 'ของธีม' }}</option><option v-if="changed && !FONTS.includes(v) && !EASE.some(([x]) => x === v)" :value="v">{{ v.split(',')[0] }}</option><template v-if="k.startsWith('font-')"><option v-for="f in FONTS" :key="f" :value="f">{{ f.split(',')[0].replace(/'/g, '') }}</option></template><template v-else><option v-for="[x, l] in EASE" :key="x" :value="x">{{ l }}</option></template></select>
+    <input v-else class="t w mono" :value="v" :aria-label="`ค่า ${k}`" spellcheck="false" @change="typed" />
+    <button class="rs" :disabled="!changed" :aria-label="`คืนค่า ${k} ตามธีม`" title="คืนค่าตามธีม" @click="emit('set', null)"><Icon name="undo" :size="15" /></button></div>
+</template>
+<style scoped>
+.tf { display: grid; grid-template-columns: minmax(0, 1fr) auto auto 32px; align-items: center; gap: 8px; min-height: 42px; } .k { color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .changed .k { color: var(--sun-2); } input[type='color'] { width: 34px; height: 28px; padding: 0; border: 1px solid var(--line-2); border-radius: 6px; background: none; cursor: pointer; } input[type='color']::-webkit-color-swatch-wrapper { padding: 0; } input[type='color']::-webkit-color-swatch { border: 0; border-radius: 5px; } input[type='range'] { width: 100px; height: 32px; accent-color: var(--sun); cursor: pointer; } .t { width: 92px; height: 34px; padding: 0 8px; background: var(--void); border: 1px solid var(--line); border-radius: 6px; font-size: .8125rem; } .t.s { width: 70px; } .t.w { width: 174px; grid-column: 2 / 4; } .t option { background: var(--hull-2); } .rs { width: 32px; height: 36px; display: grid; place-items: center; color: var(--sun-2); } .rs:disabled { visibility: hidden; }
+</style>
