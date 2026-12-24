@@ -38,9 +38,9 @@ const routes: Record<string, (r: Req) => unknown> = {
   'DELETE /api/drafts/:id': ({ id }) => { const t = templateOf(`draft:${id}`); fs.rmSync(t.dir, { recursive: true, force: true }); emit({ type: 'drafts' }); return { ok: true }; },
 
   'POST /api/standards': ({ body }) => { const s = createStandard(body); setSetting('standard', s.id); emit({ type: 'standards' }); return s; },
-  'POST /api/standards/:id': ({ id, body }) => updateStandard(id, body),
+  'POST /api/standards/:id': ({ id, body }) => { const s = updateStandard(id, body); emit({ type: 'standards' }); return s; }, // every open tab follows
   'POST /api/standards/:id/activate': ({ id }) => { setSetting('standard', standard(id).id); return { ok: true }; },
-  'DELETE /api/standards/:id': ({ id }) => { deleteStandard(id); return { standards: listStandards(), active: activeStandard().id }; },
+  'DELETE /api/standards/:id': ({ id }) => { deleteStandard(id); emit({ type: 'standards' }); return { standards: listStandards(), active: activeStandard().id }; },
   'GET /api/standards': () => ({ standards: listStandards(), active: activeStandard().id }),
 
   'GET /api/projects': () => listProjects(),

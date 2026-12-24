@@ -65,7 +65,7 @@ export function listen() {
     const e = JSON.parse(m.data);
     if (e.type === 'run') s.running = e.state === 'running' ? [...new Set([...s.running, e.chat])] : s.running.filter((x) => x !== e.chat);
     for (const h of handlers) h(e);
-    try { if (e.type === 'drafts') s.drafts = await api('/drafts'); if (e.type === 'standards') Object.assign(s, await api('/standards')); if (e.type === 'engine') s.engine = (await api('/boot')).engine; } catch { /* the next event or reload catches up */ }
+    try { if (e.type === 'drafts') s.drafts = await api('/drafts'); if (e.type === 'standards') { const r = await api('/standards'); s.standards = r.standards; if (!r.standards.some((x: { id: string }) => x.id === s.active)) s.active = r.active; /* another tab's choice must not replace what is being edited here */ } if (e.type === 'engine') s.engine = (await api('/boot')).engine; } catch { /* the next event or reload catches up */ }
   };
 }
 export const kb = (b: number) => (b < 1024 ? `${b} B` : b < 1048576 ? `${(b / 1024).toFixed(b < 10240 ? 1 : 0)} KB` : `${(b / 1048576).toFixed(1)} MB`);

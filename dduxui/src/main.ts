@@ -26,7 +26,10 @@ const router = createRouter({
 let finish: (() => void) | null = null;
 router.beforeResolve((to, from) => {
   if (!motion.value || !document.startViewTransition || !from.matched.length || to.path === from.path || (to.path.startsWith('/crew') && from.path.startsWith('/crew'))) return;
-  return new Promise<void>((go) => { document.startViewTransition(() => new Promise<void>((done) => { finish = done; go(); setTimeout(done, 400); })); });
+  return new Promise<void>((go) => {
+    let gone = false; const vt = document.startViewTransition(() => new Promise<void>((done) => { gone = true; finish = done; go(); setTimeout(done, 400); })); for (const p of [vt.ready, vt.finished]) p.catch(() => {}); // a quick second click skips the first fade
+    setTimeout(() => { if (!finish && !gone) { go(); vt.skipTransition(); } }, 250); // a busy computer: change the page now, without the fade
+  });
 });
 router.afterEach((to) => { document.title = to.path === '/' ? 'DDUXUI' : `${to.meta.title} · DDUXUI`; void nextTick(() => { finish?.(); finish = null; }); });
 void boot().then(listen);
