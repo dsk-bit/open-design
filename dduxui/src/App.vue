@@ -6,10 +6,10 @@ import { hexOf } from '../shared/tokens.ts';
 import Icon from './ui/Icon.vue';
 import Palette from './ui/Palette.vue';
 const route = useRoute(), palette = ref(false), menu = ref(''), nav = ref<HTMLElement>(), ink = ref({ x: 0, w: 0 });
-const NAV = [['/', 'หน้าหลัก', 'home'], ['/catalog', 'คลัง Template', 'grid'], ['/themes', 'ธีม', 'drop'], ['/simulate', 'จำลอง', 'sim'], ['/export', 'ส่งออก', 'launch'], ['/crew', 'ทีม AI', 'crew']];
-const here = (to: string) => (to === '/' ? route.path === '/' : route.path.startsWith(to));
+const NAV = [['/home', 'หน้าหลัก', 'home'], ['/catalog', 'คลัง Template', 'grid'], ['/themes', 'ธีม', 'drop'], ['/simulate', 'จำลอง', 'sim'], ['/export', 'ส่งออก', 'launch'], ['/crew', 'ทีม AI', 'crew']];
+const here = (to: string) => route.path.startsWith(to);
 const mark = () => nextTick(() => { const el = nav.value?.querySelector<HTMLElement>('[aria-current]'); ink.value = el ? { x: el.offsetLeft, w: el.offsetWidth } : { ...ink.value, w: 0 }; });
-watch(() => [route.path, s.ready], mark, { immediate: true });
+watch(() => [route.path, s.ready], mark, { immediate: true, flush: 'post' });
 const swatch = (x: any) => { const t = tokensOf(x); return ['bg', 'surface', 'fg', 'accent'].map((k) => hexOf(t[k], t) || t[k]); };
 const engine = computed(() => { const e = s.engine; return !e?.checked && !e?.use ? { ok: false, text: 'กำลังตรวจ AI' } : e.use === 'claude-code' ? { ok: true, text: `Claude Code ${e.claudeCode.version}` } : e.use === 'api' ? { ok: true, text: `Claude API ${e.model}` } : { ok: false, text: 'ยังไม่มี AI พร้อมใช้' }; });
 async function set(b: object) { try { s.engine = await api('/settings', b); } catch (e) { oops(e); } }
@@ -21,8 +21,8 @@ watch(() => route.path, () => { menu.value = ''; });
 </script>
 <template>
   <a class="skip" href="#main" @click.prevent="($refs.main as HTMLElement).focus()">ข้ามไปเนื้อหา</a>
-  <header class="bar">
-    <RouterLink to="/" class="brand" aria-label="DDUXUI หน้าหลัก"><svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><circle cx="16" cy="16" r="5.500" fill="var(--sun)" /><ellipse class="ring" cx="16" cy="16" rx="13" ry="4.600" fill="none" stroke="var(--ice)" stroke-width="1.900" transform="rotate(-24 16 16)" /></svg><b>DDUXUI</b></RouterLink>
+  <header v-if="!route.meta.bare" class="bar">
+    <RouterLink to="/home" class="brand" aria-label="DDUXUI หน้าหลัก"><svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><circle cx="16" cy="16" r="5.500" fill="var(--sun)" /><ellipse class="ring" cx="16" cy="16" rx="13" ry="4.600" fill="none" stroke="var(--ice)" stroke-width="1.900" transform="rotate(-24 16 16)" /></svg><b>DDUXUI</b></RouterLink>
     <nav ref="nav" aria-label="เมนูหลัก"><i class="ink" :style="{ transform: `translateX(${ink.x}px) scaleX(${ink.w})` }" /><RouterLink v-for="[to, label, icon] in NAV" :key="to" :to="to" :aria-current="here(to) ? 'page' : undefined"><Icon :name="icon" :size="20" /><span>{{ label }}</span><i v-if="to === '/crew' && s.running.length" class="live" title="ทีมกำลังทำงาน" /></RouterLink></nav>
     <div v-if="s.ready" class="side">
       <button class="kbd" aria-label="ค้นหาทั้งระบบ" @click="palette = true"><Icon name="search" /><span class="mono">Ctrl K</span></button>
@@ -32,10 +32,10 @@ watch(() => route.path, () => { menu.value = ''; });
       <Transition name="fade"><div v-if="menu === 'set' && s.engine" class="pop wide"><p class="now"><i class="dot" :class="{ ok: engine.ok }" />{{ engine.text }}<button class="lnk small" @click="recheck">ตรวจอีกครั้ง</button></p>
         <label class="field"><span>AI ที่ใช้</span><select class="input" :value="s.engine.want" @change="set({ engine: ($event.target as HTMLSelectElement).value })"><option value="auto">เลือกให้อัตโนมัติ</option><option value="claude-code">Claude Code บนเครื่องนี้</option><option value="api">Claude API</option></select></label>
         <p v-if="!s.engine.api" class="dim small">Claude API ใช้ได้เมื่อใส่ ANTHROPIC_API_KEY ในไฟล์ .env.local แล้วเปิดระบบใหม่</p>
-        <label class="field"><span>ภาพเคลื่อนไหว</span><select v-model="motionWant" class="input"><option value="auto">ตามการตั้งค่าของเครื่อง</option><option value="on">เปิด</option><option value="off">ปิด</option></select></label><p class="dim small num">DDUXUI {{ s.version }}</p></div></Transition>
+        <label class="field"><span>ภาพเคลื่อนไหว</span><select v-model="motionWant" class="input"><option value="auto">ตามการตั้งค่าของเครื่อง</option><option value="on">เปิด</option><option value="off">ปิด</option></select></label><RouterLink to="/" class="btn quiet" @click="menu = ''">เปิดหน้าเปิดตัว</RouterLink><p class="dim small num">DDUXUI {{ s.version }}</p></div></Transition>
     </div>
   </header>
-  <main id="main" ref="main" tabindex="-1">
+  <main id="main" ref="main" tabindex="-1" :class="{ bare: route.meta.bare }">
     <div v-if="s.lost && !s.ready" class="empty"><h2>เชื่อมต่อระบบไม่ได้</h2><p>{{ s.lost }}</p><button class="btn go" @click="boot">ลองอีกครั้ง</button></div>
     <div v-else-if="!s.ready" class="boot" role="status"><i /><span class="sr">กำลังโหลด</span></div>
     <RouterView v-else />
@@ -44,7 +44,7 @@ watch(() => route.path, () => { menu.value = ''; });
   <TransitionGroup name="fade" tag="div" class="toasts" role="status"><div v-for="t in toasts" :key="t.id" class="toast" :class="{ bad: t.bad }"><span>{{ t.text }}</span><button v-if="t.go" class="lnk" @click="t.go.run(); drop(t.id)">{{ t.go.label }}</button><button class="tx" aria-label="ปิดข้อความ" @click="drop(t.id)"><Icon name="x" :size="16" /></button></div></TransitionGroup>
 </template>
 <style scoped>
-.skip { position: fixed; left: 12px; top: -60px; z-index: 60; background: var(--sun); color: var(--on-sun); padding: 10px 16px; border-radius: 8px; } .skip:focus { top: 10px; } main { outline: 0; padding-top: var(--bar); }
+.skip { position: fixed; left: 12px; top: -60px; z-index: 60; background: var(--sun); color: var(--on-sun); padding: 10px 16px; border-radius: 8px; } .skip:focus { top: 10px; } main { outline: 0; padding-top: var(--bar); } main.bare { padding-top: 0; }
 .bar { position: fixed; inset: 0 0 auto; height: var(--bar); z-index: 40; display: flex; align-items: center; gap: 28px; padding: 0 var(--pad); background: var(--void); border-bottom: 1px solid var(--line); view-transition-name: bar; }
 .brand { display: flex; align-items: center; gap: 9px; color: var(--text); text-decoration: none; font: 700 1.1875rem var(--display); letter-spacing: .04em; } .ring { transform-box: fill-box; transition: transform .5s var(--out); } @media (hover: hover) { .brand:hover .ring { transform: rotate(156deg); transform-origin: center; } }
 nav { position: relative; display: flex; height: 100%; flex: 1; } nav a { position: relative; display: flex; align-items: center; gap: 8px; padding: 0 14px; color: var(--dim); text-decoration: none; transition: color .16s; white-space: nowrap; } nav a svg { display: none; } nav a[aria-current] { color: var(--text); } nav a:focus-visible { outline-offset: -4px; } .ink { position: absolute; left: 0; bottom: -1px; width: 1px; height: 2px; background: var(--sun); transform-origin: 0 0; transition: transform .24s var(--out); } .live { width: 8px; height: 8px; border-radius: 50%; background: var(--sun); animation: blink 1.4s infinite; }

@@ -5,6 +5,7 @@ A self-contained app inside the OpenDesign fork. It reads `../design-templates`,
 - `server/` Node 24 runs the TypeScript directly: erasable syntax only, `.ts` in imports. No framework. `index.ts` holds every route.
 - `shared/tokens.ts` token names, colour maths, mapping a template's own variables to theme roles, token writers. Used by server and browser.
 - `src/` Vue 3 with plain CSS. `store.ts` app state, `sim.ts` Simulator state, `ui/Frame.vue` the live preview, `ui/Planet.vue` the home shader.
+- `src/landing/` the front page's 3D flight (three.js, loaded only there): `toon.ts` cel shading, `pilot.ts` the character, `sky.ts`, `places.ts`, `stage.ts` camera path, time of day and rendering, `sound.ts` the synthesised soundtrack. No model, texture or audio files. `public/landing.webp` is the still shown while it loads or without WebGL.
 - `catalog/` groups with Thai names (`groups.json`), crew (`crew.json`, `crew/*.md`), rendered thumbnails.
 - `data/` the user's database, drafts and backups. Never commit it, never delete it.
 
@@ -13,7 +14,8 @@ Rules
 - Previews are untrusted: keep `sandbox` without `allow-same-origin` on the iframe and in the response header. Themes travel by postMessage (`server/bridge.ts`).
 - The server has no sign-in. Keep 127.0.0.1, the Host allow-list and the `x-dduxui` header check.
 - AI tools only read, or add things inside `data/`. `runner.decide` is the only path from a proposal to a project file, and it runs once.
-- Smoothness: animate transform and opacity only, no backdrop-filter, no layout work in pointer handlers, thumbnails instead of live iframes in lists. The planet runs only on the home page. Everything honours the motion switch (`data-motion`).
+- Smoothness: animate transform and opacity only, no backdrop-filter, no layout work in pointer handlers, thumbnails instead of live iframes in lists. The planet runs only on the home page, the 3D scene only on the landing page; both lower their resolution before they drop frames. Everything honours the motion switch (`data-motion`).
+- Sound: only on the landing page, only after a click or key, always with a visible stop button; the choice is remembered.
 - Orange is for actions, ice blue for data and selection.
 
 Check with `npm run typecheck`, `npm test`, `npm run build`, then look at the page.

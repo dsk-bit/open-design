@@ -4,7 +4,9 @@
   "version": "1.0.0",
   "description": "DDUXUI: ศูนย์มาตรฐาน UX/UI เลือก template และธีม จำลอง ส่งออก และทำงานกับทีม AI",
   "type": "module",
-  "engines": { "node": ">=24" },
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "start": "npm run build && node server/index.ts",
     "serve": "node server/index.ts",
@@ -21,11 +23,13 @@
     "@fontsource/ibm-plex-sans-thai": "^5.2.0",
     "dompurify": "^3.2.0",
     "marked": "^16.0.0",
+    "three": "0.188.0",
     "vue": "3.5.44",
     "vue-router": "4.6.4"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
+    "@types/three": "0.188.0",
     "@vitejs/plugin-vue": "5.2.4",
     "playwright-core": "1.66.1",
     "typescript": "~5.9.0",

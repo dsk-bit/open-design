@@ -6,7 +6,7 @@ import Icon from './Icon.vue';
 const emit = defineEmits<{ close: [] }>(), router = useRouter(), q = ref(''), at = ref(0), el = ref<HTMLDialogElement>(), list = ref<HTMLElement>();
 interface Hit { key: string; label: string; sub: string; icon: string; pic?: string; run: () => void }
 const go = (to: string) => () => { void router.push(to); };
-const PAGES: Hit[] = [['/catalog', 'คลัง Template', 'grid'], ['/themes', 'ธีม', 'drop'], ['/simulate', 'จำลอง', 'sim'], ['/standard', 'ชุดมาตรฐาน', 'book'], ['/export', 'ส่งออก', 'launch'], ['/crew', 'ทีม AI', 'crew']].map(([to, label, icon]) => ({ key: to, label, sub: 'ไปหน้า', icon, run: go(to) }));
+const PAGES: Hit[] = [['/home', 'หน้าหลัก', 'home'], ['/', 'หน้าเปิดตัว', 'launch'], ['/catalog', 'คลัง Template', 'grid'], ['/themes', 'ธีม', 'drop'], ['/simulate', 'จำลอง', 'sim'], ['/standard', 'ชุดมาตรฐาน', 'book'], ['/export', 'ส่งออก', 'launch'], ['/crew', 'ทีม AI', 'crew']].map(([to, label, icon]) => ({ key: to, label, sub: 'ไปหน้า', icon, run: go(to) }));
 const hits = computed<Hit[]>(() => {
   const w = q.value.trim(); if (!w) return PAGES;
   return [...find(PAGES, w, (p) => p.label), ...find([...s.drafts, ...s.templates], w, (t) => `${t.title} ${t.id} ${t.use} ${groupOf(t.group).label}`).slice(0, 14).map((t) => ({ key: t.id, label: t.title, sub: groupOf(t.group).label, icon: 'grid', pic: t.thumb ? thumb(t) : undefined, run: go(`/catalog/${t.id}`) })), ...find(s.themes, w, (t) => `${t.name} ${t.id} ${t.group}`).slice(0, 8).map((t) => ({ key: `th-${t.id}`, label: t.name, sub: `ธีม ${t.group}`, icon: 'drop', run: go(`/themes/${t.id}`) })), { key: 'ask', label: `ถามทีม AI: ${w}`, sub: 'เริ่มแชทใหม่', icon: 'crew', run: () => { void router.push({ path: '/crew', query: { q: w } }); } }];
