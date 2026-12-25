@@ -1,33 +1,48 @@
 /* The places the pilot flies through: a corridor of real templates, a city that wears the chosen theme, the crew's drones and the launch pad. */
-import { AdditiveBlending, BoxGeometry, type BufferGeometry, CanvasTexture, CapsuleGeometry, Color, CylinderGeometry, DoubleSide, ExtrudeGeometry, Group, InstancedBufferAttribute, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, NoBlending, Object3D, PlaneGeometry, ShaderMaterial, Shape, SphereGeometry, TorusGeometry } from 'three';
+import { AdditiveBlending, BoxGeometry, type BufferGeometry, CanvasTexture, CapsuleGeometry, Color, CylinderGeometry, DoubleSide, ExtrudeGeometry, Group, InstancedBufferAttribute, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, NoBlending, Object3D, PlaneGeometry, ShaderMaterial, Shape, Sphere, SphereGeometry, TorusGeometry, Vector3 } from 'three';
 import { at, col, drawn, join, lathe, paint, rng, world } from './toon';
 import { sky } from './sky';
 
-/* ---------- template corridor ---------- */
-export interface Shot { id: string; title: string; src: string; hue: number }
-const COLS = 6, ROWS = 8, CW = 340, CH = 212, WALL = 12;
-export function makeGallery(shots: Shot[]) {
-  const n = Math.min(COLS * ROWS, shots.length), el = document.createElement('canvas'); el.width = COLS * CW; el.height = ROWS * CH; const c = el.getContext('2d')!; c.fillStyle = '#1c1938'; c.fillRect(0, 0, el.width, el.height); const tex = new CanvasTexture(el); tex.minFilter = LinearMipmapLinearFilter; tex.magFilter = LinearFilter; tex.anisotropy = 8;
-  const loaded = Promise.all(shots.slice(0, n).map(async (s, i) => { const im = new Image(); im.src = s.src; try { await im.decode(); c.drawImage(im, (i % COLS) * CW, Math.floor(i / COLS) * CH, CW, CH); } catch { /* the dark tile stays */ } })).then(() => { tex.needsUpdate = true; });
+/* ---------- templates: a corridor on the way in, then every one of them on a curved river that runs left and right without end ---------- */
+export interface Shot { id: string; title: string; src: string; hue: number; group: string }
+/** One group's stretch of the river: where it starts and how long it is, in world units. */
+export interface Reach { id: string; at: number; len: number; first: number }
+const CW = 340, CH = 212, GAP = 8.9, BREAK = 4.6, BEND = 37;
+export function makeGallery(shots: Shot[], way: number[]) {
+  const n = shots.length, far = way.length, all = far + n, COLS = Math.max(1, Math.ceil(Math.sqrt(n * CH / CW))), ROWS = Math.max(1, Math.ceil(n / COLS)), k0 = Math.min(1, 4096 / (COLS * CW), 4096 / (ROWS * CH)), cw = Math.floor(CW * k0), ch = Math.floor(CH * k0);
+  const el = document.createElement('canvas'); el.width = COLS * cw; el.height = ROWS * ch; const c = el.getContext('2d')!; c.fillStyle = '#1c1938'; c.fillRect(0, 0, el.width, el.height); const tex = new CanvasTexture(el); tex.minFilter = LinearMipmapLinearFilter; tex.magFilter = LinearFilter; tex.anisotropy = 8;
+  const loaded = Promise.all(shots.map(async (s, i) => { const im = new Image(); im.src = s.src; try { await im.decode(); c.drawImage(im, (i % COLS) * cw, Math.floor(i / COLS) * ch, cw, ch); } catch { /* the dark tile stays */ } })).then(() => { tex.needsUpdate = true; });
   const plane = new PlaneGeometry(8, 5, 12, 1), p = plane.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, (p.getX(i) / 4) ** 2 * .7);
   const u = { ...world, tSheet: { value: tex }, uHover: { value: -1 }, uPull: { value: 0 }, uShow: { value: 1 }, uAt: { value: 0 } }, mat = new ShaderMaterial({ transparent: true, side: DoubleSide, uniforms: u,
     vertexShader: 'attribute vec2 aCell; attribute float aHue, aNo, aWall; uniform float uHover, uPull, uTime, uAt; varying vec2 vU, vC; varying float vH, vD, vOn; void main() { vU = uv; vC = aCell; vH = aHue; vOn = abs(aNo - uHover) < .5 ? uPull : 0.; vec4 o = modelMatrix * instanceMatrix * vec4(0., 0., 0., 1.); float d = length(o.xyz - cameraPosition), k = 1. - smoothstep(95., 150., d); vec3 p = position * (.55 + .45 * k) * (1. + vOn * .16); p.z += vOn * 1.6; vec4 w = modelMatrix * instanceMatrix * vec4(p, 1.); w.y += sin(uTime * .9 + aNo * 1.7) * .22; if (aWall >= 0.) { /* in from the sky, one after the other; out past the camera */ float a = clamp((uAt - .34 - aWall * .022) / .36, 0., 1.), b = clamp((uAt - 1.1 - aWall * .012) / .5, 0., 1.); a = 1. - pow(1. - a, 3.); b *= b; float g = aNo * 2.4; vec3 from = vec3(cos(g) * 34., 16. + sin(g * 1.7) * 14., -52.); w.xyz += from * (1. - a) + vec3(cos(g) * 26., 10. + 16. * sin(g), 44.) * b; k = 1.; } vD = k * smoothstep(3., 9., d); gl_Position = projectionMatrix * viewMatrix * w; }',
     fragmentShader: `uniform sampler2D tSheet; uniform float uTime, uShow; varying vec2 vU, vC; varying float vH, vD, vOn; vec3 hue(float h) { return .5 + .5 * cos(6.2832 * (h + vec3(0., .67, .33))); }
     void main() { vec2 q = abs(vU - .5) * vec2(8., 5.), b = vec2(4., 2.5); float cut = q.x + q.y - (b.x + b.y - .55), e = max(max(q.x - b.x, q.y - b.y), cut * .7071); if (e > 0.) discard; vec2 s = (vC + vec2(vU.x, vU.y)) / vec2(${COLS}., ${ROWS}.); vec3 t = gl_FrontFacing ? texture2D(tSheet, s).rgb : vec3(.1, .09, .2);
       vec3 g = mix(vec3(1., .62, .34), hue(vH) * .6 + .5, .75); float line = smoothstep(-.13, -.09, e); t = mix(t * .94, g * (1.05 + vOn * .8), line); float x = fract(uTime * .16 + vH); t += g * .14 * smoothstep(.05, 0., abs(vU.x + vU.y * .3 - x * 1.6)); gl_FragColor = vec4(t, vD * uShow); }` });
-  const mesh = new InstancedMesh(plane, mat, n), o = new Object3D(), cell = new Float32Array(n * 2), hue = new Float32Array(n), no = new Float32Array(n), wall = new Float32Array(n), far = n - WALL;
-  /** The first ones line the way in; the last twelve hang in a curved wall over the deck and fly in to take their places. */
-  function lay(tall: boolean) {
-    for (let i = 0; i < n; i++) {
-      if (i < far) { const z = -26 - (far - 1 - i) * 1.8, a = i * 2.399 + .4, R = 13 + ((i * 37) % 11) * .4, x = Math.cos(a) * R * 1.12, y = Math.sin(a) * R * .74 + 3.8; o.position.set(x, y, z); o.scale.setScalar(.94); o.lookAt(x * .12, 3.8 + (y - 3.8) * .15, z + 15); }
-      else { const k = i - far, cols = tall ? 2 : 4, c = k % cols - (cols - 1) / 2, y = tall ? 5.6 + Math.floor(k / cols) * 5.5 : 4.3 + (2 - Math.floor(k / cols)) * 5.7, a = c * (tall ? .23 : .24), D = 37; o.position.set(DECKS[0][0] + Math.sin(a) * D, y - 1.5, DECKS[0][2] + 28.5 - Math.cos(a) * D); o.scale.setScalar(1); o.lookAt(DECKS[0][0], y * .7 + 1.6, DECKS[0][2] + 28.5); }
-      o.updateMatrix(); mesh.setMatrixAt(i, o.matrix);
-    }
-    mesh.instanceMatrix.needsUpdate = true; mesh.computeBoundingSphere();
+  const mesh = new InstancedMesh(plane, mat, all), o = new Object3D(), cell = new Float32Array(all * 2), hue = new Float32Array(all), no = new Float32Array(all), wall = new InstancedBufferAttribute(new Float32Array(all).fill(-1), 1), shotOf = (i: number) => (i < far ? way[i] : i - far);
+  for (let i = 0; i < all; i++) { const s = shotOf(i); cell.set([s % COLS, ROWS - 1 - Math.floor(s / COLS)], i * 2); hue[i] = (shots[s]?.hue || 0) / 360; no[i] = i; }
+  mesh.geometry.setAttribute('aCell', new InstancedBufferAttribute(cell, 2)); mesh.geometry.setAttribute('aHue', new InstancedBufferAttribute(hue, 1)); mesh.geometry.setAttribute('aNo', new InstancedBufferAttribute(no, 1)); mesh.geometry.setAttribute('aWall', wall); mesh.renderOrder = 120; mesh.frustumCulled = false; mesh.boundingSphere = new Sphere(new Vector3(0, 0, -100), 400);
+  /* where each picture hangs: along the river, its row, and how far in front of or behind the others it floats */
+  const X = new Float32Array(n), ROW = new Uint8Array(n), river = { len: 1, cols: [] as number[], reach: [] as Reach[] }, [cx, , cz] = DECKS[0], centre = cz + 28.5; let tall = false, drawnAt = NaN, drawnOpen = NaN;
+  /** The first ones line the way in; the rest are hung group by group, column by column. */
+  function lay(t: boolean) {
+    tall = t; drawnAt = NaN; const rows = tall ? 5 : 3; let x = 0, i = 0; river.cols = []; river.reach = [];
+    while (i < n) { const g = shots[i].group, first = i, at = x; for (let k = 0; i < n && shots[i].group === g; i++, k++) { const r = k % rows; if (!r) { river.cols.push(x); x += GAP; } X[i] = river.cols[river.cols.length - 1]; ROW[i] = r; } river.reach.push({ id: g, at, len: x - at, first }); x += BREAK; }
+    river.len = Math.max(x, 1);
+    for (let i = 0; i < far; i++) { const z = -26 - (far - 1 - i) * 1.8, a = i * 2.399 + .4, R = 13 + ((i * 37) % 11) * .4, x = Math.cos(a) * R * 1.12, y = Math.sin(a) * R * .74 + 3.8; o.position.set(x, y, z); o.scale.setScalar(.94); o.lookAt(x * .12, 3.8 + (y - 3.8) * .15, z + 15); o.updateMatrix(); mesh.setMatrixAt(i, o.matrix); }
   }
-  for (let i = 0; i < n; i++) { cell.set([i % COLS, ROWS - 1 - Math.floor(i / COLS)], i * 2); hue[i] = shots[i].hue / 360; no[i] = i; wall[i] = i < far ? -1 : i - far; } lay(false);
-  mesh.geometry.setAttribute('aCell', new InstancedBufferAttribute(cell, 2)); mesh.geometry.setAttribute('aHue', new InstancedBufferAttribute(hue, 1)); mesh.geometry.setAttribute('aNo', new InstancedBufferAttribute(no, 1)); mesh.geometry.setAttribute('aWall', new InstancedBufferAttribute(wall, 1)); mesh.renderOrder = 120; mesh.frustumCulled = false;
-  return { mesh, u, loaded, lay, far, shots: shots.slice(0, n) };
+  const round = (x: number) => ((x + river.len / 2) % river.len + river.len) % river.len - river.len / 2;
+  /** Hangs the pictures for a flight that is `side` units along the river. `open` 0 leaves the left free for the words, 1 shows it on both sides. Only the ones in sight cost anything. */
+  function drift(side: number, open: number) {
+    if (Math.abs(side - drawnAt) < .0005 && Math.abs(open - drawnOpen) < .001) return; drawnAt = side; drawnOpen = open; const left = tall ? -60 : -11 - open * 49;
+    for (let i = 0; i < n; i++) {
+      const x = round(X[i] - side), a = x / BEND, k = Math.min(1, Math.max(0, (x - left) / 5)); if (Math.abs(a) > 1.3 || k <= 0) { o.position.set(0, -9000, 0); o.scale.setScalar(.001); o.rotation.set(0, 0, 0); }
+      else { const h = (i * 7919) % 97 / 97, D = BEND + 3.4 * h - 1.2, r = ROW[i], y = (tall ? 4.1 + r * 5.5 : 2.8 + (2 - r) * 5.7) + ((i * 31) % 17 / 17 - .5) * .7; o.position.set(cx + Math.sin(a) * D, y, centre - Math.cos(a) * D); o.scale.setScalar(k * k * (3 - 2 * k)); o.lookAt(cx, (y + 1.5) * .7 + 1.6, centre); wall.setX(far + i, Math.min(11, Math.abs(x) / GAP * 2.3 + r * .6)); }
+      o.updateMatrix(); mesh.setMatrixAt(far + i, o.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true; wall.needsUpdate = true;
+  }
+  lay(false); drift(0, 0);
+  return { mesh, u, loaded, lay, drift, far, river, shotOf, round, /** Where a template hangs. */ spot: (shot: number) => X[shot] || 0, /** The picture nearest to the middle of the view. */ middle(side: number) { let best = 0, d0 = 1e9; for (let i = 0; i < n; i++) { const d = Math.abs(round(X[i] - side)) + (ROW[i] === 1 ? 0 : .5); if (d < d0) { d0 = d; best = i; } } return best; } };
 }
 
 /* ---------- decks: where the flight comes to rest ---------- */
@@ -80,7 +95,7 @@ export function makeCity() {
   // rings over the avenue
   const ring = new InstancedMesh(join(part(new TorusGeometry(1, .035, 8, 64), false, true), part(new TorusGeometry(.955, .012, 6, 64), true)), mat, 5); for (let i = 0; i < 5; i++) { o.position.set(0, 8, -262 - i * 36); o.rotation.set(0, 0, 0); o.scale.setScalar(19 + (i % 2) * 2.5); o.updateMatrix(); ring.setMatrixAt(i, o.matrix); } ring.frustumCulled = false; g.add(ring);
   // traffic: streams of light between the towers
-  const N = 260, lane = new Float32Array(N * 4), q = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2), cars = new InstancedMesh(q, new ShaderMaterial({ transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide, uniforms: { ...world, ...town }, vertexShader: 'attribute vec4 aLane; uniform float uTime; varying vec2 vU; varying float vK; void main() { vU = uv; vK = aLane.w; float d = aLane.w > 0. ? 1. : -1., z = -455. + mod(aLane.z + d * uTime * (13. + abs(aLane.w) * 9.), 225.); gl_Position = projectionMatrix * viewMatrix * vec4(aLane.x + position.x * .34, aLane.y, z + position.z * 5.5, 1.); }', fragmentShader: 'uniform vec3 uNeon, uGlass; uniform float uNight; varying vec2 vU; varying float vK; void main() { float h = vK > 0. ? vU.y : 1. - vU.y; gl_FragColor = vec4(mix(uGlass, uNeon, step(0., vK)) * 1.5, pow(clamp(1. - h, 0., 1.), 1.6) * smoothstep(.5, .1, abs(vU.x - .5)) * (.35 + .6 * uNight)); }' }), N);
+  const N = 260, lane = new Float32Array(N * 4), q = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2), cars = new InstancedMesh(q, new ShaderMaterial({ transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide, uniforms: { ...world, ...town }, vertexShader: 'attribute vec4 aLane; uniform float uTime; varying vec2 vU; varying float vK; void main() { vU = uv; vK = aLane.w; float d = aLane.w > 0. ? 1. : -1., z = -455. + mod(aLane.z + d * uTime * (13. + abs(aLane.w) * 9.), 225.); gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(aLane.x + position.x * .34, aLane.y, z + position.z * 5.5, 1.); }', fragmentShader: 'uniform vec3 uNeon, uGlass; uniform float uNight; varying vec2 vU; varying float vK; void main() { float h = vK > 0. ? vU.y : 1. - vU.y; gl_FragColor = vec4(mix(uGlass, uNeon, step(0., vK)) * 1.5, pow(clamp(1. - h, 0., 1.), 1.6) * smoothstep(.5, .1, abs(vU.x - .5)) * (.35 + .6 * uNight)); }' }), N);
   for (let i = 0; i < N; i++) { const s = r() < .5 ? -1 : 1, k = Math.floor(r() * 5); lane.set([s * (10.5 + k * 1.5), [-6, -2, 13, 17, 22][Math.floor(r() * 5)] + r() * .5, r() * 225, s * (.3 + r() * .7)], i * 4); } cars.geometry.setAttribute('aLane', new InstancedBufferAttribute(lane, 4)); cars.frustumCulled = false; cars.renderOrder = 90; g.add(cars);
   return g;
 }

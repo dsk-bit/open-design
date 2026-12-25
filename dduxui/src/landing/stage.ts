@@ -30,6 +30,8 @@ const TALL = [
   [3, 0, 58, -455, .1, 0, 2.6, 27, 0, -.4, 0, 44], [3.5, 0, 34, -536, -1, 2, 7, 24, 0, -2, -14, 58], [4, 0, 1, -610, .3, 2, 5, 38, 3.6, 1.2, 0, 44],
 ];
 /* The show: the same columns measured from the show deck, then the screen: xyz, yaw, pitch */
+/* flying along the river of templates: the same columns as a stop, without its number. Third number from the end of each line: higher looks further up. */
+const ROAM = [10, -.8, -126, -1.15, 0, 8.4, 31, 0, 8.7, -6, 46], ROAMTALL = [10, -2.4, -128, -1.15, 0, 13, 37, 0, 13.6, -6, 52];
 const HALL = [0, 1, -128], SHOW = [
   [0, -2.2, -3, 3.5, .55, .7, 6.8, 23.5, -.8, 5.9, -3.5, 42, 4.9, 4.4, -1, -.28, .03], [.5, -3.4, -.4, 10, -.7, 2.4, 5, 19, 1, 5, -12, 48, 6.6, 5.6, -4, .1, -.04], [1, -1.8, -3, 4, .75, 6.8, 7.4, 22.5, -.4, 6, -4, 42, 6, 4.4, -1.4, .22, .02],
   [1.5, 1, .4, 11, -.7, -3, 6, 18, -4, 4.6, -11, 48, 6, 5.4, -3, 0, .03], [2, -.6, -3, 4, .5, -3.4, 6.8, 20, -2.6, 6, -4, 43, 5.2, 4.6, .5, -.26, .02], [2.5, -2, .5, 10, -.7, 2, 5, 18, 0, 5, -10, 48, 6, 5.4, -3, .1, 0], [3, -2, -3, 4, .5, 1, 6.9, 22, -1, 6, -4, 42, 5, 4.5, -.6, -.2, .02],
@@ -50,12 +52,13 @@ const FULL = 'varying vec2 vU; void main() { vU = position.xy * .5 + .5; gl_Posi
 class Pass { mat: ShaderMaterial; constructor(frag: string, u: Record<string, { value: unknown }>) { this.mat = new ShaderMaterial({ vertexShader: FULL, fragmentShader: `varying vec2 vU; ${frag}`, uniforms: u, depthTest: false, depthWrite: false }); } }
 
 export interface Look { bg: string; surface: string; fg: string; accent: string; dark: boolean }
+/** For a picture, `index` is the one that hangs in the air; `stage.shotOf` tells which template it shows. */
 export interface Hit { kind: 'pilot' | 'shot' | 'crew'; index: number }
-export interface StageOptions { canvas: HTMLCanvasElement; glass: HTMLElement; onForm(f: Form): void; shots: Shot[]; hues: number[]; moving: boolean; onHover(h: Hit | null, x: number, y: number): void; onFrame?(speed: number, s: number): void }
+export interface StageOptions { canvas: HTMLCanvasElement; glass: HTMLElement; onForm(f: Form): void; shots: Shot[]; way: number[]; hues: number[]; moving: boolean; onHover(h: Hit | null, x: number, y: number): void; onFrame?(speed: number, s: number): void }
 
 export async function makeStage(o: StageOptions) {
   const r = new WebGLRenderer({ canvas: o.canvas, antialias: false, alpha: true, powerPreference: 'high-performance', stencil: false }); r.outputColorSpace = LinearSRGBColorSpace; r.autoClear = false; r.setClearColor(0x000000, 1);
-  const scene = new Scene(), above = new Scene(), cam = new PerspectiveCamera(40, 1, .3, 1600), heaven = makeSky(), clouds = makeClouds(), wind = makeWind(), pilot = makePilot(), gallery = makeGallery(o.shots), city = makeCity(), crew = makeCrew(o.hues), launch = makeLaunch(), decks = DECKS.map((p, i) => { const d = makeDeck(['#8fd6ff', '#ff9a4d', '#c9a2ff'][i], i ? .92 : 1); d.position.set(...p); return d; }), hall = new Group(), stand = makeDeck('#8fd6ff', 1.35), screen = makeScreen();
+  const scene = new Scene(), above = new Scene(), cam = new PerspectiveCamera(40, 1, .3, 1600), heaven = makeSky(), clouds = makeClouds(), wind = makeWind(), pilot = makePilot(), gallery = makeGallery(o.shots, o.way), city = makeCity(), crew = makeCrew(o.hues), launch = makeLaunch(), decks = DECKS.map((p, i) => { const d = makeDeck(['#8fd6ff', '#ff9a4d', '#c9a2ff'][i], i ? .92 : 1); d.position.set(...p); return d; }), hall = new Group(), stand = makeDeck('#8fd6ff', 1.35), screen = makeScreen();
   above.add(heaven.group); scene.add(clouds.group, wind.mesh, pilot.root, gallery.mesh, city, crew.group, launch.group, ...decks, hall); hall.position.set(HALL[0], HALL[1], HALL[2]); stand.position.set(4.6, -4.2, 2); hall.add(stand, screen.group); hall.visible = false; launch.group.position.set(10.5, 0, -624);
   /* targets: scene, then glow at a quarter and an eighth */
   const rt = new WebGLRenderTarget(4, 4, { type: HalfFloatType, samples: 4, minFilter: LinearFilter, magFilter: LinearFilter }), small = () => new WebGLRenderTarget(4, 4, { type: HalfFloatType, depthBuffer: false }), [a1, b1, a2, b2] = [small(), small(), small(), small()];
@@ -81,7 +84,7 @@ export async function makeStage(o: StageOptions) {
   function blend(k: number) { const t = tint.want; if (!t) return; t.c.forEach((c, i) => tint.sky[i].lerp(c, k)); town.uWall.value.lerp(t.wall, k); town.uWall2.value.lerp(t.wall2, k); town.uGlass.value.lerp(t.glass, k); town.uNeon.value.lerp(t.neon, k); town.uNight.value += (t.night - town.uNight.value) * k; }
 
   /* ---------- frame ---------- */
-  const st = { goal: 0, s: 0, show: false, count: 4, pick: -1, moving: o.moving, warp: 0, white: 0, lift: 0, liftV: 0, fired: false, time: 0, speed: 0, dive: 0, bank: 0 }, K: number[] = new Array(16).fill(0), eye = new Vector3(), aim = new Vector3(), px = new Vector2(), pxs = new Vector2(), tmp = new Color(), v3 = new Vector3(), m4 = new Matrix4(), hits = new Raycaster(), mouse = new Vector2(9, 9), ball = new Sphere(); let moved = false, over: Hit | null = null, mx = 0, my = 0;
+  const st = { goal: 0, s: 0, show: false, count: 4, pick: -1, moving: o.moving, warp: 0, white: 0, lift: 0, liftV: 0, fired: false, time: 0, speed: 0, dive: 0, bank: 0, gust: 0, side: 0, sideV: 0, thrust: 0, aim: null as number | null, held: false, roam: false, open: 0 }, K: number[] = new Array(16).fill(0), eye = new Vector3(), aim = new Vector3(), px = new Vector2(), pxs = new Vector2(), tmp = new Color(), v3 = new Vector3(), m4 = new Matrix4(), hits = new Raycaster(), mouse = new Vector2(9, 9), ball = new Sphere(); let moved = false, over: Hit | null = null, mx = 0, my = 0;
   /* the screen of the show: which shape it has, the turn that hides the change, and the slide from one template to the next */
   const scr = { form: 'wide' as Form, want: 'wide' as Form, turn: 1, slide: 1, dir: 1, open: 0, live: false, w: 1280, h: 800, mid: null as null | (() => void), done: null as null | (() => void) }, into = { at: new Vector3(), from: new Vector3(), fov: 40, run: false };
   const near = (x: number, a: number, b: number, f: number) => Math.min(1, Math.max(0, (x - a) / f)) * Math.min(1, Math.max(0, (b - x) / f)), damp = (a: number, b: number, k: number, dt: number) => a + (b - a) * (1 - Math.exp(-k * dt));
@@ -103,17 +106,27 @@ export async function makeStage(o: StageOptions) {
     const [x0, y0, x1, y1, x2, y2, x3, y3] = pt, dx1 = x1 - x2, dx2 = x3 - x2, dx3 = x0 - x1 + x2 - x3, dy1 = y1 - y2, dy2 = y3 - y2, dy3 = y0 - y1 + y2 - y3, D = dx1 * dy2 - dx2 * dy1, a = (dx3 * dy2 - dx2 * dy3) / D, b = (dx1 * dy3 - dx3 * dy1) / D;
     o.glass.style.transform = `matrix3d(${(x1 - x0 + a * x1) / W},${(y1 - y0 + a * y1) / W},0,${a / W},${(x3 - x0 + b * x3) / H},${(y3 - y0 + b * y3) / H},0,${b / H},0,0,1,0,${x0},${y0},0,1)`;
   }
+  /** Along the river: thrust while a key is held, otherwise a soft pull to the column it was sent to. A hand on the picture moves it directly. */
+  function sail(dt: number) {
+    const near1 = 1 - ease((Math.abs((st.moving ? rest(st.s) : Math.round(st.s)) - 1) - .12) / .5), want = st.roam && !st.show ? near1 : 0; st.open = st.moving ? damp(st.open, want, 3.6, dt) : want;
+    if (!st.moving) { if (st.aim !== null) st.side = st.aim; st.sideV = 0; return; } if (st.held || into.run) return;
+    const to = st.thrust ? st.thrust * 62 : st.aim !== null ? Math.max(-210, Math.min(210, (st.aim - st.side) * 2.7)) : 0; st.sideV = damp(st.sideV, to, st.thrust ? 2.6 : st.aim === null ? 6 : 4 + 7.5 * Math.exp(-Math.abs(st.aim - st.side) / 18), dt); st.side += st.sideV * dt; if (!st.thrust && st.aim !== null && Math.abs(st.aim - st.side) < .002 && Math.abs(st.sideV) < .02) { st.side = st.aim; st.sideV = 0; }
+  }
+  /** The nearest column to rest at. */
+  const berth = (x: number) => { let best = x, d0 = 1e9; for (const c of gallery.river.cols) { const d = gallery.round(c - x); if (Math.abs(d) < d0) { d0 = Math.abs(d); best = x + d; } } return best; };
   function place(dt: number) {
     const t = st.time, still = !st.moving, end = st.count, x = still ? Math.round(st.s) : rest(st.s), s = Math.min(end, Math.max(0, x)), show = st.show; along(show ? (tall ? SHOWTALL : SHOW) : tall ? TALL : WIDE, show && end === 2 && s > 1 ? 1 + (s - 1) * 2 : s, K); if (show) for (const k of [0, 1, 2]) K[k] += HALL[k];
+    sail(dt); const v = st.sideV, lean = Math.max(-1, Math.min(1, v / 46)), free = show ? 0 : st.open; if (free > .001) { const R = tall ? ROAMTALL : ROAM, e = free * free * (3 - 2 * free); for (let k = 0; k < 11; k++) K[k] += (R[k] - K[k]) * e; K[0] += lean * (tall ? 2.4 : 5) * e; K[3] -= (lean * 1.35 + Math.abs(lean) * .42) * e; K[4] -= lean * (tall ? 3.4 : 6.6) * e; K[7] -= lean * (tall ? 2 : 3.6) * e; }
     pxs.x = still ? px.x : damp(pxs.x, px.x, 2.8, dt); pxs.y = still ? px.y : damp(pxs.y, px.y, 2.8, dt); const calm = Math.abs(s - Math.round(s)) < .3;
-    pilot.root.position.set(K[0] + (still ? 0 : Math.sin(t * .7) * .22), K[1] + (still ? 0 : Math.sin(t * 1.15) * .24), K[2]); pilot.root.rotation.y = K[3]; pilot.look.set(pxs.x * (calm ? 1 : .3), pxs.y * .8); pilot.update(t, dt, poseAt(s, show), still);
+    pilot.root.position.set(K[0] + (still ? 0 : Math.sin(t * .7) * .22), K[1] + (still ? 0 : Math.sin(t * 1.15) * .24), K[2]); pilot.root.rotation.y = K[3]; pilot.look.set(pxs.x * (calm ? 1 : .3), pxs.y * .8); pilot.update(t, dt, free > .3 ? (Math.abs(lean) > .12 ? POSES.chase : POSES.ride) : poseAt(s, show), still);
     eye.set(K[0] + K[4], K[1] + K[5], K[2] + K[6]); aim.set(K[0] + K[7], K[1] + K[8], K[2] + K[9]); if (x < 0) { eye.z -= x * 62; eye.y -= x * 15; eye.x += x * 10; } // the way in, before the first stop
     if (!still) { eye.x += pxs.x * 1.35 + Math.sin(t * .23) * .2; eye.y += -pxs.y * -.6 + Math.sin(t * .31) * .14; aim.x += pxs.x * .3; }
     if (into.run) { const e = ease(st.dive); eye.lerp(into.from, e); aim.lerp(into.at, Math.min(1, e * 1.35)); }
-    st.bank = still ? 0 : damp(st.bank, Math.max(-.14, Math.min(.14, (st.goal - st.s) * (s % 1 < .5 ? .11 : -.09))), 3, dt); cam.position.copy(eye); cam.up.set(0, 1, 0); cam.lookAt(aim); cam.rotateZ(st.bank * (1 - st.dive)); cam.fov = K[10] + st.warp * 30 + (into.run ? (into.fov - K[10]) * ease(st.dive) : 0); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+    st.bank = still ? 0 : damp(st.bank, Math.max(-.14, Math.min(.14, (st.goal - st.s) * (s % 1 < .5 ? .11 : -.09))), 3, dt); cam.position.copy(eye); cam.up.set(0, 1, 0); cam.lookAt(aim); cam.rotateZ((st.bank - lean * .085 * free) * (1 - st.dive)); cam.fov = K[10] + st.warp * 30 + Math.abs(lean) * 7 * free + (into.run ? (into.fov - K[10]) * ease(st.dive) : 0); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
     heaven.group.position.copy(cam.position); clouds.floor.position.set(cam.position.x, -19, cam.position.z - 700); clouds.drift.value = t * 2.4; for (const c of clouds.group.children) if (c.userData.near !== undefined) c.visible = c.userData.near < cam.position.z + 70;
-    wind.u.uAt.value.copy(pilot.root.position); wind.u.uYaw.value = K[3]; wind.u.uRun.value = t * .55; wind.u.uAmt.value = still ? 0 : .16 + Math.min(.5, Math.abs(st.speed) * .45) + st.warp;
-    hall.visible = show; gallery.mesh.visible = !show && s < 1.8; gallery.u.uAt.value = still ? Math.round(s) : s; gallery.u.uShow.value = still ? near(s, .5, 1.5, .1) : near(s, .1, 1.8, .22); gallery.u.uPull.value += ((over?.kind === 'shot' ? 1 : 0) - gallery.u.uPull.value) * (still ? 1 : 1 - Math.exp(-dt * 10)); if (over?.kind === 'shot') gallery.u.uHover.value = over.index;
+    wind.u.uAt.value.copy(pilot.root.position); wind.u.uYaw.value = K[3]; wind.u.uRun.value = (st.gust += dt * (.55 + Math.abs(lean) * 1.1 * free)); wind.u.uAmt.value = still ? 0 : .16 + Math.min(.5, Math.abs(st.speed) * .45 + Math.abs(lean) * .4 * free) + st.warp;
+    const along1 = show ? 0 : near(s, 0, 1.9, .5), turnAt = (st.side / gallery.river.len) * Math.PI * 2; sky.uSide.value = show ? 0 : st.side; heaven.group.rotation.y = -Math.sin(turnAt) * .1 * along1; city.position.x = -Math.sin(turnAt) * 34 * along1; decks[0].position.x = DECKS[0][0] - (((st.side + 48) % 96 + 96) % 96 - 48);
+    hall.visible = show; gallery.mesh.visible = !show && s < 1.8; if (gallery.mesh.visible) gallery.drift(st.side, free); gallery.u.uAt.value = still ? Math.round(s) : s; gallery.u.uShow.value = still ? near(s, .5, 1.5, .1) : near(s, .1, 1.8, .22); gallery.u.uPull.value += ((over?.kind === 'shot' ? 1 : 0) - gallery.u.uPull.value) * (still ? 1 : 1 - Math.exp(-dt * 10)); if (over?.kind === 'shot') gallery.u.uHover.value = over.index;
     city.visible = show || s < 2.98; crew.group.visible = !show && s > 2.3 && s < 3.7; launch.group.visible = !show && s > 2.9; decks.forEach((d, i) => { d.visible = !show && Math.abs(s - i - 1) < 1.05; }); if (show) placeScreen(dt, still);
     if (crew.group.visible) { const open = still ? 1 : near(s, 2.55, 3.45, .4), e = ease(open); for (const d of crew.list) { const on = st.pick === d.i || (over?.kind === 'crew' && over.index === d.i) ? 1 : 0; d.on += (on - d.on) * (still ? 1 : 1 - Math.exp(-dt * 7)); const a = t * .16 + (d.i / crew.list.length) * Math.PI * 2 + (1 - e) * 2.4, R = (tall ? 4.6 : 5.1) + (1 - e) * 26, x = Math.cos(a) * R, z = Math.sin(a) * R * .62 + 1.2, y = 2.9 - Math.sin(a) * 2 + Math.sin(a * 2 + d.i) * .5 + Math.cos(a) * .7 + (1 - e) * 9; d.m.position.set(DECKS[2][0], DECKS[2][1] + 1.1, DECKS[2][2]).add(v3.set(x, y + (still ? 0 : Math.sin(t * 1.9 + d.i * 2) * .18), z)); d.m.scale.setScalar((.86 + d.on * .42) * (.3 + .7 * e)); d.m.lookAt(cam.position); d.d.rotation.set(0, st.moving ? d.on * Math.sin(t * 5) * .25 : 0, Math.sin(t * 1.3 + d.i) * .12); (d.glow.material as ShaderMaterial).uniforms.uA.value = .28 + d.on * .5; } }
     if (launch.group.visible) { if (st.fired) { st.liftV += dt * (6 + st.liftV * 1.6); st.lift += st.liftV * dt; } launch.rocket.position.set(st.fired ? Math.sin(t * 60) * .03 : 0, st.lift, 0); const f = st.fired ? 1 : 0; launch.smoke.value += (f - launch.smoke.value) * Math.min(1, dt * 5); launch.fire.value += (f - launch.fire.value) * Math.min(1, dt * 9); launch.lift.value = st.lift; }
@@ -128,13 +141,13 @@ export async function makeStage(o: StageOptions) {
     hits.setFromCamera(mouse, cam); const ray = hits.ray, s = st.s, i = Math.round(s); if (into.run) return null; ball.center.copy(pilot.root.position); ball.center.y += 3.1; ball.radius = 2.1; const me = Math.abs(s - i) < .3 && ray.intersectsSphere(ball); if (st.show) return me ? { kind: 'pilot', index: 0 } : null;
     if (crew.group.visible) { let best: Hit | null = null, d0 = 1e9; for (const d of crew.list) { ball.center.copy(d.m.position); ball.radius = .95; const d1 = d.m.position.distanceTo(cam.position); if (ray.intersectsSphere(ball) && d1 < d0) { d0 = d1; best = { kind: 'crew', index: d.i }; } } if (best) return best; }
     if (me) return { kind: 'pilot', index: 0 };
-    if (gallery.mesh.visible && s > .3 && s < 1.2) { const hit = hits.intersectObject(gallery.mesh, false).find((y) => y.distance < 75 && y.distance > 8 && (y.instanceId! < gallery.far || s > .72)); if (hit?.instanceId !== undefined) return { kind: 'shot', index: hit.instanceId }; } return null;
+    if (st.held || st.thrust) return null; if (gallery.mesh.visible && s > .3 && s < 1.2) { const hit = hits.intersectObject(gallery.mesh, false).find((y) => y.distance < 75 && y.distance > 8 && (y.instanceId! < gallery.far || s > .72)); if (hit?.instanceId !== undefined) return { kind: 'shot', index: hit.instanceId }; } return null;
   }
   let raf = 0, last = 0, slow = 0, fast = 0, frames = 0, dead = false;
   function step(now: number) {
     raf = 0; if (dead) return; const gap = now - last, dt = Math.min(.05, gap / 1000); last = now; const before = st.s;
     if (st.moving) { st.time += dt; st.s = damp(st.s, st.goal, 3.4, dt); if (Math.abs(st.goal - st.s) < .0002) st.s = st.goal; st.speed += ((dt ? (st.s - before) / dt : 0) - st.speed) * (1 - Math.exp(-dt * 6)); } else { st.s = st.goal; st.speed = 0; }
-    if (into.run && st.dive < 1) st.dive = Math.min(1, st.dive + dt / .95); place(dt); if (st.show || seen) glue(); if (moved || (st.moving && frames % 6 === 0)) { moved = false; const n = mouse.x > 5 ? null : pickAt(); if (n?.kind !== over?.kind || n?.index !== over?.index || n?.kind === 'shot') { over = n; o.onHover(n, mx, my); } } render(); o.onFrame?.(st.speed, st.moving ? rest(st.s) : Math.round(st.s)); frames++;
+    if (into.run && st.dive < 1) st.dive = Math.min(1, st.dive + dt / .95); place(dt); if (st.show || seen) glue(); if (moved || (st.moving && frames % 6 === 0)) { moved = false; const n = mouse.x > 5 ? null : pickAt(); if (n?.kind !== over?.kind || n?.index !== over?.index || n?.kind === 'shot') { over = n; o.onHover(n, mx, my); } } render(); o.onFrame?.(Math.abs(st.speed) + Math.min(.9, Math.abs(st.sideV) / 70) * st.open, st.moving ? rest(st.s) : Math.round(st.s)); frames++;
     // a slower computer gets fewer pixels, not fewer frames
     if (st.moving && frames > 30 && gap < 250) { if (gap > 22) { slow++; fast = 0; } else { slow = Math.max(0, slow - .25); fast++; } if (slow > 14 && q > .45) { q = Math.max(.45, q * .84); slow = 0; size(); } else if (fast > 900 && q < 1 && gap < 12) { q = Math.min(1, q * 1.12); fast = 0; size(); } }
     if (st.moving) raf = requestAnimationFrame(step);
@@ -145,7 +158,23 @@ export async function makeStage(o: StageOptions) {
   for (const m of [gallery.mesh, city, crew.group, launch.group, hall, screen.body.phone, ...decks]) m.visible = true; scene.traverse((x) => { x.userData.fc = x.frustumCulled; x.frustumCulled = false; }); r.setRenderTarget(rt); await Promise.all([r.compileAsync(above, cam), r.compileAsync(scene, cam)]); r.render(above, cam); r.render(scene, cam); scene.traverse((x) => { x.frustumCulled = x.userData.fc; }); screen.body.phone.visible = scr.form === 'phone'; ro.observe(o.canvas);
   const vis = () => { if (document.hidden) { cancelAnimationFrame(raf); raf = 0; } else ask(); }; document.addEventListener('visibilitychange', vis);
   return {
-    st, wear, start: ask, gallery: gallery.shots,
+    st, wear, start: ask, shotOf: gallery.shotOf, river: gallery.river,
+    /** Where the flight is on the river, from 0 to its length. */
+    mark: () => ((st.side % gallery.river.len) + gallery.river.len) % gallery.river.len,
+    /** The hanging picture in the middle of the view, for buttons that open "this one". */
+    middle: () => gallery.far + gallery.middle(st.side),
+    /** Lets go of the words on the left and gives the whole view to the pictures. */
+    roam(v: boolean) { st.roam = v; over = null; moved = true; ask(); },
+    /** -1, 1: fly that way until told 0, then settle at the next column. */
+    steer(d: number) { if (!st.moving) { if (d) { st.aim = berth(st.side + d * 9); ask(); } return; } if (st.thrust && !d) st.aim = berth(st.side + st.sideV * .4); st.thrust = d; ask(); },
+    /** A number of columns to the left or right. */
+    hop(n: number) { const c = gallery.river.cols, L = gallery.river.len, from = berth(st.aim ?? st.side), at = ((from % L) + L) % L; let i = 0; c.forEach((x, k) => { if (Math.abs(gallery.round(x - at)) < Math.abs(gallery.round(c[i] - at))) i = k; }); const j = i + n, to = c[((j % c.length) + c.length) % c.length] + Math.floor(j / c.length) * L; st.aim = from + to - c[i]; st.thrust = 0; ask(); },
+    /** To one template, or to a place on the river, the short way round. */
+    sail(x: number, now = false) { st.thrust = 0; st.aim = st.side + gallery.round(x - st.side); if (now) { st.side = st.aim; st.sideV = 0; } ask(); }, spot: (shot: number) => gallery.spot(shot),
+    /** A nudge from a sideways wheel or a trackpad. */
+    push(x: number) { st.thrust = 0; st.aim = (st.aim ?? st.side) + x; ask(); },
+    /** A hand on the pictures: they follow it exactly, and glide on when it lets go. */
+    grab() { st.held = true; st.thrust = 0; st.aim = null; st.sideV = 0; }, pull(dx: number, dt: number) { const by = -dx * 2 * 41 * Math.tan(cam.fov * Math.PI / 360) / h; st.side += by; if (dt > 0) st.sideV += (Math.max(-150, Math.min(150, by / dt)) - st.sideV) * .35; ask(); }, drop(idle: boolean) { if (!st.held) return; st.held = false; if (idle) st.sideV = 0; st.aim = berth(st.side + st.sideV * .42); ask(); },
     to(s: number, jump = false) { st.goal = s; if (jump) st.s = s; ask(); },
     /** Tour or show. `enter` starts a little before the first stop, so the visitor always floats in. */
     scene(show: boolean, stops: number, enter: boolean) { st.show = show; st.count = stops; into.run = false; st.dive = 0; st.bank = 0; st.fired = false; st.lift = st.liftV = 0; if (enter && st.moving) st.s = -.62; over = null; moved = true; ask(); },
@@ -154,7 +183,7 @@ export async function makeStage(o: StageOptions) {
     /** Size of the live page in CSS pixels. */
     page(pw: number, ph: number) { scr.w = pw; scr.h = ph; }, live(v: boolean) { scr.live = v; ask(); }, form(f: Form) { if (scr.want !== f) { scr.want = f; if (!st.moving) { scr.turn = .49; scr.form = f; screen.body.wide.visible = f === 'wide'; screen.body.phone.visible = f === 'phone'; o.onForm(f); scr.turn = 1; } ask(); } },
     /** Flies the camera up to a picture on the wall, or to the glass of the show, until it fills the view. */
-    dive(index: number): Promise<void> { if (!st.moving) return Promise.resolve(); if (index >= 0) { gallery.mesh.getMatrixAt(index, m4); m4.premultiply(gallery.mesh.matrixWorld); } else m4.copy(screen.group.matrixWorld); const H = index >= 0 ? 5 : GLASS[scr.form][1], W = index >= 0 ? 8 : GLASS[scr.form][0]; into.fov = 40; into.at.setFromMatrixPosition(m4); const need = Math.min(H, W / cam.aspect) / 2 / Math.tan(into.fov * Math.PI / 360); into.from.setFromMatrixColumn(m4, 2).normalize().multiplyScalar(need * .97).add(into.at); st.dive = 0; into.run = true; over = null; ask(); return new Promise((ok) => setTimeout(ok, 960)); },
+    dive(index: number): Promise<void> { st.thrust = 0; st.sideV = 0; st.aim = st.side; if (!st.moving) return Promise.resolve(); if (index >= 0) { gallery.mesh.getMatrixAt(index, m4); m4.premultiply(gallery.mesh.matrixWorld); } else m4.copy(screen.group.matrixWorld); const H = index >= 0 ? 5 : GLASS[scr.form][1], W = index >= 0 ? 8 : GLASS[scr.form][0]; into.fov = 40; into.at.setFromMatrixPosition(m4); const need = Math.min(H, W / cam.aspect) / 2 / Math.tan(into.fov * Math.PI / 360); into.from.setFromMatrixColumn(m4, 2).normalize().multiplyScalar(need * .97).add(into.at); st.dive = 0; into.run = true; over = null; ask(); return new Promise((ok) => setTimeout(ok, 960)); },
     pointer(x: number, y: number, mouseLike: boolean) { px.set((x / w) * 2 - 1, 1 - (y / h) * 2); mx = x; my = y; if (mouseLike) { mouse.copy(px); moved = true; } ask(); },
     leave() { mouse.set(9, 9); moved = true; px.set(0, 0); ask(); },
     tap(x: number, y: number): Hit | null { mouse.set((x / w) * 2 - 1, 1 - (y / h) * 2); return pickAt(); },
