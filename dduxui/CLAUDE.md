@@ -5,7 +5,7 @@ A self-contained app inside the OpenDesign fork. It reads `../design-templates`,
 - `server/` Node 24 runs the TypeScript directly: erasable syntax only, `.ts` in imports. No framework. `index.ts` holds every route.
 - `shared/tokens.ts` token names, colour maths, mapping a template's own variables to theme roles, token writers. Used by server and browser.
 - `src/` Vue 3 with plain CSS. `store.ts` app state, `sim.ts` Simulator state, `ui/Frame.vue` the live preview, `ui/Planet.vue` the home shader.
-- `src/landing/` the front page's 3D flight (three.js, loaded only there): `toon.ts` cel shading, `pilot.ts` the character, `sky.ts`, `places.ts`, `stage.ts` camera path, time of day and rendering, `sound.ts` the synthesised soundtrack. No model, texture or audio files. `public/landing.webp` is the still shown while it loads or without WebGL.
+- `src/landing/` the front page's 3D flight (three.js, loaded only there): `toon.ts` cel shading, `pilot.ts` the character, `sky.ts`, `places.ts`, `stage.ts` camera path, time of day and rendering, `sound.ts` the synthesised soundtrack, `mood.ts` a template's colours read from its thumbnail. `pages/Landing.vue` serves both `/` (the tour) and `/show/:id` (one template) with the same scene; the live template is an iframe behind the canvas, seen through a hole in the 3D screen and placed by a matrix every frame (`glue`). No model, texture or audio files. `public/landing.webp` is the still shown while it loads or without WebGL.
 - `catalog/` groups with Thai names (`groups.json`), crew (`crew.json`, `crew/*.md`), rendered thumbnails.
 - `data/` the user's database, drafts and backups. Never commit it, never delete it.
 

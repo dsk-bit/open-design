@@ -7,10 +7,12 @@ import App from './App.vue';
 import Home from './pages/Home.vue';
 import { boot, listen, motion } from './store';
 
+const Landing = () => import('./pages/Landing.vue');
 const router = createRouter({
   history: createWebHashHistory(), scrollBehavior: (to, from, saved) => saved || (to.path === from.path ? false : { top: 0 }),
   routes: [
-    { path: '/', component: () => import('./pages/Landing.vue'), meta: { title: 'หน้าเปิดตัว', bare: true } },
+    { path: '/', component: Landing, meta: { title: 'หน้าเปิดตัว', bare: true } },
+    { path: '/show/:id', component: Landing, meta: { title: 'หน้าเปิดตัวของแบบ', bare: true } }, // same page, same 3D world
     { path: '/home', component: Home, meta: { title: 'หน้าหลัก' } },
     { path: '/catalog', component: () => import('./pages/Catalog.vue'), meta: { title: 'คลัง Template' } },
     { path: '/catalog/:id', component: () => import('./pages/TemplatePage.vue'), meta: { title: 'Template' } },
@@ -26,7 +28,7 @@ const router = createRouter({
 // Page changes cross-fade through the browser's own view transition: it animates two still pictures, so a heavy page cannot make it stutter
 let finish: (() => void) | null = null;
 router.beforeResolve((to, from) => {
-  if (to.meta.bare || from.meta.bare || !motion.value || !document.startViewTransition || !from.matched.length || to.path === from.path || (to.path.startsWith('/crew') && from.path.startsWith('/crew'))) return;
+  if (to.meta.bare || !motion.value || !document.startViewTransition || !from.matched.length || to.path === from.path || (to.path.startsWith('/crew') && from.path.startsWith('/crew'))) return;
   return new Promise<void>((go) => {
     let gone = false; const vt = document.startViewTransition(() => new Promise<void>((done) => { gone = true; finish = done; go(); setTimeout(done, 400); })); for (const p of [vt.ready, vt.finished]) p.catch(() => {}); // a quick second click skips the first fade
     setTimeout(() => { if (!finish && !gone) { go(); vt.skipTransition(); } }, 250); // a busy computer: change the page now, without the fade

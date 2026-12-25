@@ -4,7 +4,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { Template } from '../types';
 import { fileId, motion, thumb } from '../store';
 const p = withDefaults(defineProps<{ t: Template; css?: string; w: number; h: number; zoom?: number; maxH?: number; still?: boolean; rtl?: boolean; outline?: boolean; inspect?: boolean; meter?: boolean; text?: number; bezel?: boolean }>(), { css: '', zoom: 0, text: 1 });
-const emit = defineEmits<{ fps: [number]; inspect: [any]; link: [string]; scale: [number] }>();
+const emit = defineEmits<{ fps: [number]; inspect: [any]; link: [string]; scale: [number]; live: [boolean] }>();
 const box = ref<HTMLElement>(), frame = ref<HTMLIFrameElement>(), room = ref(0), live = ref(false), sweep = ref(0);
 const scale = computed(() => p.zoom || Math.min(1, (room.value || p.w) / p.w, p.maxH ? p.maxH / p.h : 9)); watch(scale, (v) => emit('scale', v), { immediate: true });
 const src = computed(() => `/t/${fileId(p.t.id)}/${p.t.entry}${p.t.at ? `?v=${Math.round(p.t.at)}` : ''}`);
@@ -18,7 +18,7 @@ function hear(e: MessageEvent) {
 }
 watch(() => [p.still, p.rtl, p.outline, p.inspect, p.meter, p.text], (_n, o) => { if (o?.[1] && !p.rtl) post({ type: 'state', css: p.css, rtl: false }); push(); });
 watch(() => p.css, () => { push(); if (motion.value && live.value && p.t.fit !== 'own') sweep.value++; });
-watch(src, () => { live.value = false; });
+watch(src, () => { live.value = false; }); watch(live, (v) => emit('live', v));
 onMounted(() => { addEventListener('message', hear); ro = new ResizeObserver(([e]) => { room.value = e.contentRect.width; }); ro.observe(box.value!); });
 onBeforeUnmount(() => { removeEventListener('message', hear); ro.disconnect(); cancelAnimationFrame(raf); clearTimeout(timer); });
 defineExpose({ key: (key: string) => post({ type: 'key', key }) });

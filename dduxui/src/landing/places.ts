@@ -1,24 +1,57 @@
 /* The places the pilot flies through: a corridor of real templates, a city that wears the chosen theme, the crew's drones and the launch pad. */
-import { AdditiveBlending, BoxGeometry, type BufferGeometry, CanvasTexture, CapsuleGeometry, Color, CylinderGeometry, DoubleSide, Group, InstancedBufferAttribute, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, Object3D, PlaneGeometry, ShaderMaterial, SphereGeometry, TorusGeometry } from 'three';
+import { AdditiveBlending, BoxGeometry, type BufferGeometry, CanvasTexture, CapsuleGeometry, Color, CylinderGeometry, DoubleSide, ExtrudeGeometry, Group, InstancedBufferAttribute, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, NoBlending, Object3D, PlaneGeometry, ShaderMaterial, Shape, SphereGeometry, TorusGeometry } from 'three';
 import { at, col, drawn, join, lathe, paint, rng, world } from './toon';
 import { sky } from './sky';
 
 /* ---------- template corridor ---------- */
 export interface Shot { id: string; title: string; src: string; hue: number }
-const COLS = 6, ROWS = 8, CW = 340, CH = 212;
+const COLS = 6, ROWS = 8, CW = 340, CH = 212, WALL = 12;
 export function makeGallery(shots: Shot[]) {
   const n = Math.min(COLS * ROWS, shots.length), el = document.createElement('canvas'); el.width = COLS * CW; el.height = ROWS * CH; const c = el.getContext('2d')!; c.fillStyle = '#1c1938'; c.fillRect(0, 0, el.width, el.height); const tex = new CanvasTexture(el); tex.minFilter = LinearMipmapLinearFilter; tex.magFilter = LinearFilter; tex.anisotropy = 8;
   const loaded = Promise.all(shots.slice(0, n).map(async (s, i) => { const im = new Image(); im.src = s.src; try { await im.decode(); c.drawImage(im, (i % COLS) * CW, Math.floor(i / COLS) * CH, CW, CH); } catch { /* the dark tile stays */ } })).then(() => { tex.needsUpdate = true; });
   const plane = new PlaneGeometry(8, 5, 12, 1), p = plane.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, (p.getX(i) / 4) ** 2 * .7);
-  const u = { ...world, tSheet: { value: tex }, uHover: { value: -1 }, uPull: { value: 0 }, uShow: { value: 1 } }, mat = new ShaderMaterial({ transparent: true, side: DoubleSide, uniforms: u,
-    vertexShader: 'attribute vec2 aCell; attribute float aHue, aNo; uniform float uHover, uPull, uTime; varying vec2 vU, vC; varying float vH, vD, vOn; void main() { vU = uv; vC = aCell; vH = aHue; vOn = abs(aNo - uHover) < .5 ? uPull : 0.; vec4 o = modelMatrix * instanceMatrix * vec4(0., 0., 0., 1.); float d = length(o.xyz - cameraPosition), k = 1. - smoothstep(95., 150., d); vec3 p = position * (.55 + .45 * k) * (1. + vOn * .16); p.z += vOn * 1.6; vec4 w = modelMatrix * instanceMatrix * vec4(p, 1.); w.y += sin(uTime * .9 + aNo * 1.7) * .22; vD = k * smoothstep(3., 9., d); gl_Position = projectionMatrix * viewMatrix * w; }',
+  const u = { ...world, tSheet: { value: tex }, uHover: { value: -1 }, uPull: { value: 0 }, uShow: { value: 1 }, uAt: { value: 0 } }, mat = new ShaderMaterial({ transparent: true, side: DoubleSide, uniforms: u,
+    vertexShader: 'attribute vec2 aCell; attribute float aHue, aNo, aWall; uniform float uHover, uPull, uTime, uAt; varying vec2 vU, vC; varying float vH, vD, vOn; void main() { vU = uv; vC = aCell; vH = aHue; vOn = abs(aNo - uHover) < .5 ? uPull : 0.; vec4 o = modelMatrix * instanceMatrix * vec4(0., 0., 0., 1.); float d = length(o.xyz - cameraPosition), k = 1. - smoothstep(95., 150., d); vec3 p = position * (.55 + .45 * k) * (1. + vOn * .16); p.z += vOn * 1.6; vec4 w = modelMatrix * instanceMatrix * vec4(p, 1.); w.y += sin(uTime * .9 + aNo * 1.7) * .22; if (aWall >= 0.) { /* in from the sky, one after the other; out past the camera */ float a = clamp((uAt - .34 - aWall * .022) / .36, 0., 1.), b = clamp((uAt - 1.1 - aWall * .012) / .5, 0., 1.); a = 1. - pow(1. - a, 3.); b *= b; float g = aNo * 2.4; vec3 from = vec3(cos(g) * 34., 16. + sin(g * 1.7) * 14., -52.); w.xyz += from * (1. - a) + vec3(cos(g) * 26., 10. + 16. * sin(g), 44.) * b; k = 1.; } vD = k * smoothstep(3., 9., d); gl_Position = projectionMatrix * viewMatrix * w; }',
     fragmentShader: `uniform sampler2D tSheet; uniform float uTime, uShow; varying vec2 vU, vC; varying float vH, vD, vOn; vec3 hue(float h) { return .5 + .5 * cos(6.2832 * (h + vec3(0., .67, .33))); }
     void main() { vec2 q = abs(vU - .5) * vec2(8., 5.), b = vec2(4., 2.5); float cut = q.x + q.y - (b.x + b.y - .55), e = max(max(q.x - b.x, q.y - b.y), cut * .7071); if (e > 0.) discard; vec2 s = (vC + vec2(vU.x, vU.y)) / vec2(${COLS}., ${ROWS}.); vec3 t = gl_FrontFacing ? texture2D(tSheet, s).rgb : vec3(.1, .09, .2);
       vec3 g = mix(vec3(1., .62, .34), hue(vH) * .6 + .5, .75); float line = smoothstep(-.13, -.09, e); t = mix(t * .94, g * (1.05 + vOn * .8), line); float x = fract(uTime * .16 + vH); t += g * .14 * smoothstep(.05, 0., abs(vU.x + vU.y * .3 - x * 1.6)); gl_FragColor = vec4(t, vD * uShow); }` });
-  const mesh = new InstancedMesh(plane, mat, n), o = new Object3D(), cell = new Float32Array(n * 2), hue = new Float32Array(n), no = new Float32Array(n), r = rng(31);
-  for (let i = 0; i < n; i++) { const z = -52 - (n - 1 - i) * 4.1, a = i * 2.399 + .4, R = 13.5 + r() * 4, text = Math.cos(a) < -.3 && Math.abs(Math.sin(a)) < .8, x = Math.cos(a) * R * 1.12 * (text ? -1.35 : 1) /* the words live on the left */, y = Math.sin(a) * R * .72 + 3.4; o.position.set(x, y, z); o.lookAt(x * .12, 3.4 + (y - 3.4) * .15, z + 15); o.updateMatrix(); mesh.setMatrixAt(i, o.matrix); cell.set([i % COLS, ROWS - 1 - Math.floor(i / COLS)], i * 2); hue[i] = shots[i].hue / 360; no[i] = i; }
-  mesh.geometry.setAttribute('aCell', new InstancedBufferAttribute(cell, 2)); mesh.geometry.setAttribute('aHue', new InstancedBufferAttribute(hue, 1)); mesh.geometry.setAttribute('aNo', new InstancedBufferAttribute(no, 1)); mesh.renderOrder = 120; mesh.frustumCulled = false;
-  return { mesh, u, loaded, shots: shots.slice(0, n) };
+  const mesh = new InstancedMesh(plane, mat, n), o = new Object3D(), cell = new Float32Array(n * 2), hue = new Float32Array(n), no = new Float32Array(n), wall = new Float32Array(n), far = n - WALL;
+  /** The first ones line the way in; the last twelve hang in a curved wall over the deck and fly in to take their places. */
+  function lay(tall: boolean) {
+    for (let i = 0; i < n; i++) {
+      if (i < far) { const z = -26 - (far - 1 - i) * 1.8, a = i * 2.399 + .4, R = 13 + ((i * 37) % 11) * .4, x = Math.cos(a) * R * 1.12, y = Math.sin(a) * R * .74 + 3.8; o.position.set(x, y, z); o.scale.setScalar(.94); o.lookAt(x * .12, 3.8 + (y - 3.8) * .15, z + 15); }
+      else { const k = i - far, cols = tall ? 2 : 4, c = k % cols - (cols - 1) / 2, y = tall ? 5.6 + Math.floor(k / cols) * 5.5 : 4.3 + (2 - Math.floor(k / cols)) * 5.7, a = c * (tall ? .23 : .24), D = 37; o.position.set(DECKS[0][0] + Math.sin(a) * D, y - 1.5, DECKS[0][2] + 28.5 - Math.cos(a) * D); o.scale.setScalar(1); o.lookAt(DECKS[0][0], y * .7 + 1.6, DECKS[0][2] + 28.5); }
+      o.updateMatrix(); mesh.setMatrixAt(i, o.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true; mesh.computeBoundingSphere();
+  }
+  for (let i = 0; i < n; i++) { cell.set([i % COLS, ROWS - 1 - Math.floor(i / COLS)], i * 2); hue[i] = shots[i].hue / 360; no[i] = i; wall[i] = i < far ? -1 : i - far; } lay(false);
+  mesh.geometry.setAttribute('aCell', new InstancedBufferAttribute(cell, 2)); mesh.geometry.setAttribute('aHue', new InstancedBufferAttribute(hue, 1)); mesh.geometry.setAttribute('aNo', new InstancedBufferAttribute(no, 1)); mesh.geometry.setAttribute('aWall', new InstancedBufferAttribute(wall, 1)); mesh.renderOrder = 120; mesh.frustumCulled = false;
+  return { mesh, u, loaded, lay, far, shots: shots.slice(0, n) };
+}
+
+/* ---------- decks: where the flight comes to rest ---------- */
+/** Gallery, city and crew, in the order the camera reaches them. */
+export const DECKS: [number, number, number][] = [[10, -3.8, -128], [0, 4.9, -262], [0, 56.9, -455]];
+export function makeDeck(accent: string, size = 1) {
+  const g = new Group(), R = 6.4 * size, hex = (pts: number[][]) => facet(lathe(pts, 6)); g.add(drawn(join(paint(hex([[0, 0], [R * .97, 0], [R, -.18], [R, -.62], [R * .93, -.8], [R * .5, -2.5], [R * .2, -5.4], [0, -5.6]]), '#3b3488'), paint(hex([[R * .985, .02], [R * 1.012, -.16], [R * 1.012, -.3], [R, -.34]]), accent, { glow: 1 }), paint(hex([[0, .03], [R * .8, .03], [R * .8, 0]]), '#2a2466'),
+    ...[.74, .5].map((k) => paint(at(new TorusGeometry(R * k, .045, 6, 60), 0, .05, 0, Math.PI / 2), accent, { glow: .85 })), ...Array.from({ length: 6 }, (_, i) => paint(at(new BoxGeometry(.5, .05, .12), Math.cos(i * 1.0472) * R * .62, .05, Math.sin(i * 1.0472) * R * .62, 0, -i * 1.0472), '#ffffff', { glow: .7 })))));
+  const beam = new Mesh(new CylinderGeometry(R * .2, R * .07, 15, 20, 1, true).translate(0, -12.6, 0), new ShaderMaterial({ transparent: true, depthWrite: false, side: DoubleSide, blending: AdditiveBlending, uniforms: { uTime: world.uTime, uC: { value: col(accent) } }, vertexShader: 'varying vec2 vU; void main() { vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'uniform float uTime; uniform vec3 uC; varying vec2 vU; void main() { gl_FragColor = vec4(mix(uC, vec3(1.), .5 * vU.y), vU.y * vU.y * (.55 + .06 * sin(uTime * 9.))); }' })); beam.renderOrder = 85; g.add(beam); return g;
+}
+
+/* ---------- the show: one template on a floating screen ---------- */
+/** World units of the glass. The page lies behind the canvas and shows through this hole, so the pilot can stand in front of a live page. */
+export const GLASS = { wide: [14, 8.75], phone: [5, 10.823] } as const;
+export type Form = keyof typeof GLASS;
+export function makeScreen() {
+  const g = new Group(), u = { tShot: { value: null as unknown }, uOpen: { value: 0 }, uTime: world.uTime, uCrop: { value: 1 } }, body = {} as Record<Form, Group>;
+  const slab = (w: number, h: number, r: number, d: number) => { const s = new Shape(), x = w / 2, y = h / 2; s.moveTo(-x + r, -y); s.lineTo(x - r, -y); s.quadraticCurveTo(x, -y, x, -y + r); s.lineTo(x, y - r); s.quadraticCurveTo(x, y, x - r, y); s.lineTo(-x + r, y); s.quadraticCurveTo(-x, y, -x, y - r); s.lineTo(-x, -y + r); s.quadraticCurveTo(-x, -y, -x + r, -y); return new ExtrudeGeometry(s, { depth: d, bevelSize: .05, bevelThickness: .05, bevelSegments: 2, curveSegments: 10 }); };
+  for (const f of ['wide', 'phone'] as const) {
+    const [w, h] = GLASS[f], m = new Group(), rim = f === 'wide' ? .26 : .2; m.add(drawn(join(paint(slab(w + rim * 2, h + rim * 2, .5, .3).translate(0, 0, -.42), '#231e58'), paint(slab(w + rim * 2 + .2, h + rim * 2 + .2, .58, .06).translate(0, 0, -.34), '#8fd6ff', { glow: 1 }), paint(slab(w * .5, h * .34, .4, .12).translate(0, 0, -.62), '#ff9a4d'), ...[-1, 1].map((k) => paint(at(new CylinderGeometry(.16, .24, .5, 14), k * w * .3, -h / 2 - rim - .22, -.28), '#3b3488')), ...[-1, 1].map((k) => paint(at(new CylinderGeometry(.17, .17, .04, 14), k * w * .3, -h / 2 - rim - .48, -.28), '#ffd9a0', { glow: 1 })))));
+    const hole = new Mesh(new PlaneGeometry(w, h), new ShaderMaterial({ uniforms: u, blending: NoBlending, vertexShader: 'varying vec2 vU; void main() { vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+      fragmentShader: `uniform sampler2D tShot; uniform float uOpen, uTime; varying vec2 vU; void main() { float y = 1. - vU.y, line = uOpen * 1.12 - .06; if (y < line && uOpen > .001) { float e = smoothstep(.05, 0., line - y) * step(uOpen, .999); gl_FragColor = vec4(vec3(.56, .84, 1.) * e, e); return; } vec2 q = ${f === 'wide' ? 'vU' : 'vec2(.5 + (vU.x - .5) * .29, vU.y)'}; vec3 c = texture2D(tShot, q).rgb; c += vec3(.56, .84, 1.) * smoothstep(.02, .0, abs(y - line)) * step(.001, uOpen); gl_FragColor = vec4(c, 1.); }` })); hole.position.z = -.02; m.add(hole); m.visible = f === 'wide'; body[f] = m; g.add(m);
+  }
+  return { group: g, body, u };
 }
 
 /* ---------- the city ---------- */
@@ -29,7 +62,7 @@ const cityMat = () => new ShaderMaterial({ uniforms: { ...world, ...sky, ...town
     if (vC.x > .5) { c = uNeon * (1.15 + .5 * uNight); } else if (abs(n.y) < .5) { float f = vW.y / 1.55, u = dot(vW, t) / 1.15; vec2 id = vec2(floor(u), floor(f)), q = vec2(fract(u), fract(f)); float fade = 1. - smoothstep(90., 210., D), pane = step(.16, q.x) * step(q.x, .84) * step(.26, q.y) * step(q.y, .8), r = h2(id + floor(vS * 91.));
       float on = step(.62 - .1 * uNight, r); vec3 g = mix(mix(c * .8, uGlass * (.62 + .3 * l), .5), mix(uGlass, uNeon, step(.9, r)) * 1.1, on * uNight); c = mix(c, g, pane * fade * (vC.y > .5 ? 0. : 1.)); c = mix(c, mix(c, uGlass, .22 + .2 * uNight), (1. - fade) * .5); if (vS > .55 && abs(vL.x) < .035 && vC.y < .5) c = uNeon * 1.35; } else c = mix(c, uGlass, .12);
     float g = D * uDensity; c = mix(c, uFog, 1. - exp(-g * g)); c = mix(c, uCloudB, smoothstep(9., -13., vW.y) * .85); gl_FragColor = vec4(c, 1.); }` });
-const facet = (g: BufferGeometry) => { const f = g.toNonIndexed(); f.computeVertexNormals(); return f; }; // flat faces, so windows line up
+function facet(g: BufferGeometry) { const f = g.toNonIndexed(); f.computeVertexNormals(); return f; } // flat faces, so windows line up
 const part = (g: BufferGeometry, neon = false, plain = false) => paint(g, neon ? '#ff0000' : plain ? '#00ff00' : '#000000');
 function towers() {
   const box = (w: number, h: number, d: number, y: number) => at(new BoxGeometry(w, h, d), 0, y + h / 2, 0);
