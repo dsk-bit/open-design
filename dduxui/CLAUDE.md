@@ -14,7 +14,7 @@ Rules
 - Previews are untrusted: keep `sandbox` without `allow-same-origin` on the iframe and in the response header. Themes travel by postMessage (`server/bridge.ts`).
 - The server has no sign-in. Keep 127.0.0.1, the Host allow-list and the `x-dduxui` header check.
 - AI tools only read, or add things inside `data/`. `runner.decide` is the only path from a proposal to a project file, and it runs once.
-- Smoothness: animate transform and opacity only, no backdrop-filter, no layout work in pointer handlers, thumbnails instead of live iframes in lists. The planet runs only on the home page, the 3D scene only on the landing page; both lower their resolution before they drop frames. Everything honours the motion switch (`data-motion`).
+- Smoothness: animate transform and opacity only, no backdrop-filter, no layout work in pointer handlers, thumbnails instead of live iframes in lists. The planet runs only on the home page, the 3D scene only on the landing page; both lower their resolution before they drop frames. Everything honours the motion switch (`data-motion`), which is on by default whatever Windows says: this user's Windows has animation effects off, so test with `reducedMotion: null`, not Playwright's default, and never rely on the browser's own smooth scrolling.
 - Sound: only on the landing page, only after a click or key, always with a visible stop button; the choice is remembered.
 - Orange is for actions, ice blue for data and selection.
 

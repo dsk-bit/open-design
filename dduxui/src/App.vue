@@ -32,7 +32,7 @@ watch(() => route.path, () => { menu.value = ''; });
       <Transition name="fade"><div v-if="menu === 'set' && s.engine" class="pop wide"><p class="now"><i class="dot" :class="{ ok: engine.ok }" />{{ engine.text }}<button class="lnk small" @click="recheck">ตรวจอีกครั้ง</button></p>
         <label class="field"><span>AI ที่ใช้</span><select class="input" :value="s.engine.want" @change="set({ engine: ($event.target as HTMLSelectElement).value })"><option value="auto">เลือกให้อัตโนมัติ</option><option value="claude-code">Claude Code บนเครื่องนี้</option><option value="api">Claude API</option></select></label>
         <p v-if="!s.engine.api" class="dim small">Claude API ใช้ได้เมื่อใส่ ANTHROPIC_API_KEY ในไฟล์ .env.local แล้วเปิดระบบใหม่</p>
-        <label class="field"><span>ภาพเคลื่อนไหว</span><select v-model="motionWant" class="input"><option value="auto">ตามการตั้งค่าของเครื่อง</option><option value="on">เปิด</option><option value="off">ปิด</option></select></label><RouterLink to="/" class="btn quiet" @click="menu = ''">เปิดหน้าเปิดตัว</RouterLink><p class="dim small num">DDUXUI {{ s.version }}</p></div></Transition>
+        <label class="field"><span>ภาพเคลื่อนไหว</span><select v-model="motionWant" class="input"><option value="on">เปิด</option><option value="off">ปิด</option><option value="auto">ตามการตั้งค่าของเครื่อง</option></select></label><RouterLink to="/" class="btn quiet" @click="menu = ''">เปิดหน้าเปิดตัว</RouterLink><p class="dim small num">DDUXUI {{ s.version }}</p></div></Transition>
     </div>
   </header>
   <main id="main" ref="main" tabindex="-1" :class="{ bare: route.meta.bare }">

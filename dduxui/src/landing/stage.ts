@@ -134,7 +134,7 @@ export async function makeStage(o: StageOptions) {
   function step(now: number) {
     raf = 0; if (dead) return; const gap = now - last, dt = Math.min(.05, gap / 1000); last = now; const before = st.s;
     if (st.moving) { st.time += dt; st.s = damp(st.s, st.goal, 3.4, dt); if (Math.abs(st.goal - st.s) < .0002) st.s = st.goal; st.speed += ((dt ? (st.s - before) / dt : 0) - st.speed) * (1 - Math.exp(-dt * 6)); } else { st.s = st.goal; st.speed = 0; }
-    if (into.run && st.dive < 1) st.dive = Math.min(1, st.dive + dt / .95); place(dt); if (st.show || seen) glue(); if (moved || (st.moving && frames % 6 === 0)) { moved = false; const n = mouse.x > 5 ? null : pickAt(); if (n?.kind !== over?.kind || n?.index !== over?.index || n?.kind === 'shot') { over = n; o.onHover(n, mx, my); } } render(); o.onFrame?.(st.speed, st.s); frames++;
+    if (into.run && st.dive < 1) st.dive = Math.min(1, st.dive + dt / .95); place(dt); if (st.show || seen) glue(); if (moved || (st.moving && frames % 6 === 0)) { moved = false; const n = mouse.x > 5 ? null : pickAt(); if (n?.kind !== over?.kind || n?.index !== over?.index || n?.kind === 'shot') { over = n; o.onHover(n, mx, my); } } render(); o.onFrame?.(st.speed, st.moving ? rest(st.s) : Math.round(st.s)); frames++;
     // a slower computer gets fewer pixels, not fewer frames
     if (st.moving && frames > 30 && gap < 250) { if (gap > 22) { slow++; fast = 0; } else { slow = Math.max(0, slow - .25); fast++; } if (slow > 14 && q > .45) { q = Math.max(.45, q * .84); slow = 0; size(); } else if (fast > 900 && q < 1 && gap < 12) { q = Math.min(1, q * 1.12); fast = 0; size(); } }
     if (st.moving) raf = requestAnimationFrame(step);

@@ -48,8 +48,9 @@ export const oops = (e: unknown) => say(e instanceof Error ? e.message : 'ทำ
 export async function copy(text: string, what = 'คัดลอกแล้ว') { try { await navigator.clipboard.writeText(text); say(what); } catch { say('เบราว์เซอร์ไม่ยอมให้คัดลอก เลือกข้อความแล้วคัดลอกเอง', true); } }
 
 /* ---------- motion ---------- */
+// On unless the user turns it off here. Many computers have Windows animation effects off for speed, which would leave this app looking broken.
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
-export const motionWant = ref<'auto' | 'on' | 'off'>((localStorage.getItem('ddux-motion') as 'on') || 'auto'), calmNow = ref(calm.matches);
+export const motionWant = ref<'auto' | 'on' | 'off'>((localStorage.getItem('ddux-motion') as 'on') || 'on'), calmNow = ref(calm.matches);
 calm.addEventListener('change', () => { calmNow.value = calm.matches; });
 export const motion = computed(() => (motionWant.value === 'auto' ? !calmNow.value : motionWant.value === 'on'));
 watch(motionWant, (v) => localStorage.setItem('ddux-motion', v)); watch(motion, (v) => { document.documentElement.dataset.motion = v ? 'on' : 'off'; }, { immediate: true });
